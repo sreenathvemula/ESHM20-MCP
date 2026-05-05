@@ -1,0 +1,379 @@
+"""
+server.py — ESHM20 Seismic Hazard MCP server (JSON-RPC 2.0 over stdin/stdout).
+
+Three cache layers are wired at startup and shared by all tool calls:
+
+  L0  SessionStore  (session_store.py)   TTL=3600s, LRU-64, in-process dict
+  L1  HazardCache   (hazard_cache.py)    in-process LRU + pickle disk
+  L2  PSHA Engine   (psha_engine.py)     OpenQuake-backed PSHA
+
+L2 results are stored in L0 AND L1 on first compute:
+  - Same-session repeated calls: L0 hit (<1 µs, PSHA completely skipped)
+  - Cross-session calls: L1 hit (~10 ms disk read, PSHA skipped)
+"""
+
+import os as _os, sys as _sys
+import json as json
+
+
+def _fix_windows_dll_path():
+    if _sys.platform != "win32":
+        return
+    _python_dir = _os.path.dirname(_os.path.abspath(_sys.executable))
+    _candidates = [
+        _python_dir,
+        _os.path.join(_python_dir, "Library", "bin"),
+        _os.path.join(_python_dir, "Library", "mingw-w64", "bin"),
+        _os.path.join(_python_dir, "Library", "usr", "bin"),
+        _os.path.join(_python_dir, "Library", "mingw-w64", "lib"),
+    ]
+    _cur = _os.environ.get("PATH", "")
+    _adds = [d for d in _candidates
+             if _os.path.isdir(d) and d.lower() not in _cur.lower()]
+    if _adds:
+        _os.environ["PATH"] = _os.pathsep.join(_adds) + _os.pathsep + _cur
+        if hasattr(_os, "add_dll_directory"):
+            for _d in _adds:
+                try: _os.add_dll_directory(_d)
+                except (OSError, ValueError): pass
+
+
+_fix_windows_dll_path()
+
+import logging, os, io, sys
+from pathlib import Path
+
+try:
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if isinstance(sys.stderr, io.TextIOWrapper):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except AttributeError:
+    pass
+
+_log_dir = Path.home() / ".eshm20_mcp"
+_log_dir.mkdir(exist_ok=True)
+
+logging.basicConfig(
+    level    = logging.WARNING,
+    format   = "%(asctime)s %(levelname)s %(name)s: %(message)s",
+    handlers = [
+        logging.FileHandler(_log_dir / "server.log", mode="w", encoding="utf-8"),
+        logging.StreamHandler(sys.stderr),
+    ],
+)
+for _mod in ("config", "gitlab_cache", "nrml_parser", "source_loader",
+             "psha_engine", "geocoder", "tools", "hazard_kernel",
+             "hazard_cache", "domain_layer", "session_store",
+             "__main__"):
+    logging.getLogger(_mod).setLevel(logging.INFO)
+for _noisy in ("numba", "openquake", "urllib3"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
+
+logger = logging.getLogger(__name__)
+logger.info("=" * 60)
+logger.info("ESHM20 Seismic Hazard & Risk MCP  (stateful, OpenQuake-based, JSON-RPC 2.0 over stdin/stdout)")
+logger.info("=" * 60)
+
+_here = os.path.dirname(os.path.abspath(__file__))
+if _here not in sys.path:
+    sys.path.insert(0, _here)
+try:
+    os.chdir(_here)
+except OSError:
+    pass
+
+# Tool imports
+try:
+    from tools import (
+        tool_compute_hazard, tool_compute_spectrum,
+        tool_compute_uhs, tool_download_data,
+        tool_get_city_location, tool_compute_cms,
+        tool_compute_fragility, tool_compute_damage,
+        tool_compute_risk, tool_list_building_types,
+        tool_design_spectrum, tool_estimate_loss,
+        tool_evaluate_retrofit, tool_compute_scenario,
+        tool_cache_stats, tool_session_store_clear,
+        tool_help, tool_get_city_exposure,
+    )
+    logger.info("All tools loaded")
+except ImportError as _e:
+    logger.error(f"Import failed: {_e}\nFix: pip install openquake.engine")
+    sys.exit(1)
+
+# Stateful startup
+try:
+    from hazard_cache   import cache         as _hazard_cache
+    from hazard_kernel  import kernel        as _kernel
+    from session_store  import session_store as _session_store
+
+    _kernel.set_cache(_hazard_cache)           # wire L1
+    _kernel.set_session_store(_session_store)  # wire L0
+
+    logger.info(
+        "Stateful stack ready: "
+        "L0 SessionStore (TTL=3600s, max=64) + "
+        "L1 HazardCache + "
+        "compute_cms hcurves= built-in (no external patches)."
+    )
+except Exception as _ce:
+    logger.warning(f"Could not finish initialising stateful stack: {_ce}")
+
+# Tool registry
+TOOLS = {
+    "download_eshm20_data" : tool_download_data,
+    "get_city_location"    : tool_get_city_location,
+    "compute_hazard"       : tool_compute_hazard,
+    "compute_uhs"          : tool_compute_uhs,
+    "compute_spectrum"     : tool_compute_spectrum,
+    "compute_cms"          : tool_compute_cms,
+    "compute_fragility"    : tool_compute_fragility,
+    "compute_damage"       : tool_compute_damage,
+    "compute_risk"         : tool_compute_risk,
+    "list_building_types"  : tool_list_building_types,
+    "design_spectrum"      : tool_design_spectrum,
+    "estimate_loss"        : tool_estimate_loss,
+    "evaluate_retrofit"    : tool_evaluate_retrofit,
+    "compute_scenario"     : tool_compute_scenario,
+    "cache_stats"          : tool_cache_stats,
+    "session_store_clear"  : tool_session_store_clear,
+    "get_city_exposure"    : tool_get_city_exposure,
+    "help"                 : tool_help,
+}
+
+# Shared schema fragments
+_SITE_PROPS = {
+    "city"         : {"type": "string",  "description": "European city name"},
+    "country"      : {"type": "string",  "description": "Country hint for geocoding"},
+    "latitude"     : {"type": "number",  "description": "Override latitude (decimal degrees)"},
+    "longitude"    : {"type": "number",  "description": "Override longitude (decimal degrees)"},
+    "return_period": {"type": "number",  "description": "Return period in years (default 475)"},
+    "site_vs30"    : {"type": "number",  "description": "Surface site Vs30 in m/s."},
+    "mode"         : {"type": "string",  "enum": ["fast"],
+                      "default": "fast",
+                      "description": (
+                          "Hazard mode. Only 'fast' is supported. Any other value returns "
+                          "an 'unsupported hazard mode' error.")},
+    "n_asm"        : {"type": "integer", "description": "Top ASM branches to retain (default FAST_N_ASM)."},
+    "n_fsm"        : {"type": "integer", "description": "Top FSM branches to retain (default FAST_N_FSM)."},
+    "gmpe_mode"    : {"type": "string",  "enum": ["1", "3"],
+                      "description": (
+                          "GMPE selection per TRT: '1' = central branch (default), "
+                          "'3' = 3-branch Gauss-Hermite weighted mean.")},
+}
+_BUILDING_PROP = {
+    "building_type": {
+        "type": "string",
+        "description": "Building alias or GEM taxonomy (default 'RC_mid_rise').",
+    },
+}
+_REPL_COST_PROP = {
+    "replacement_cost": {"type": "number", "description": "Replacement cost (any currency)."},
+}
+
+TOOL_SCHEMAS = [
+    {"name": "download_eshm20_data",
+     "description": "Pre-download ESHM20 XML files to cache. Run once before first computation.",
+     "inputSchema": {"type": "object", "properties": {
+         "source_dirs": {"type": "boolean", "description": "Download branch XMLs (default true)."}}}},
+    {"name": "get_city_location",
+     "description": "Geocode a European city to lat/lon.",
+     "inputSchema": {"type": "object", "properties": {
+         "city": {"type": "string"}, "country": {"type": "string"}},
+         "required": ["city"]}},
+    {"name": "compute_hazard",
+     "description": (
+         "PGA (and optionally PGV) at bedrock + surface. Use for quick single-number hazard "
+         "checks. STATEFUL: L0 cached."),
+     "inputSchema": {"type": "object", "properties": {
+         **_SITE_PROPS,
+         "include_pgv": {"type": "boolean", "description": "Also compute PGV (default false)"}}}},
+    {"name": "compute_uhs",
+     "description": (
+         "Uniform Hazard Spectrum SA(T) at all 17 periods. Use for spectrum requests "
+         "('give me the spectrum', 'UHS', 'design spectrum'). STATEFUL: L0 cached."),
+     "inputSchema": {"type": "object", "properties": _SITE_PROPS}},
+    {"name": "compute_spectrum",
+     "description": (
+         "Complete response spectrum (SA, SD, PGV) at bedrock + surface. Prefer over "
+         "compute_hazard when user asks for 'spectrum' or SA/SD at multiple periods. "
+         "STATEFUL: L0 cached."),
+     "inputSchema": {"type": "object", "properties": {
+         **_SITE_PROPS,
+         "include_pgv": {"type": "boolean", "description": "Include PGV (default true)"}}}},
+    {"name": "compute_cms",
+     "description": (
+         "Conditional Mean Spectrum. STATEFUL: if compute_hazard/spectrum already ran for "
+         "this site, hcurves are reused from L0 and PSHA is skipped (~5 s vs ~15 s)."),
+     "inputSchema": {"type": "object", "properties": {
+         **_SITE_PROPS,
+         "T_star": {"type": "number", "description": "Conditioning period in seconds (default 1.0)."}}}},
+    {"name": "compute_fragility",
+     "description": "Fragility curves P(DS≥ds|IML). Pure lookup — no PSHA needed.",
+     "inputSchema": {"type": "object", "properties": {
+         **_BUILDING_PROP,
+         "n_points": {"type": "integer", "description": "IML curve points (default 50)"}}}},
+    {"name": "compute_damage",
+     "description": "Damage state probabilities. STATEFUL: L0 hit if hazard already computed.",
+     "inputSchema": {"type": "object", "properties": {**_SITE_PROPS, **_BUILDING_PROP, **_REPL_COST_PROP}}},
+    {"name": "compute_risk",
+     "description": "Average Annual Loss. STATEFUL: L0 hit if hazard already computed.",
+     "inputSchema": {"type": "object", "properties": {
+         **_SITE_PROPS, **_BUILDING_PROP, **_REPL_COST_PROP,
+         "loss_type": {"type": "string", "enum": ["structural", "occupants"]}}}},
+    {"name": "list_building_types",
+     "description": "List available building types and GEM taxonomy codes.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "design_spectrum",
+     "description": (
+         "City + EC8 site class → design spectrum + CMS. "
+         "STATEFUL: CMS reuses site hcurves computed in Step 2 (PSHA skipped)."),
+     "inputSchema": {"type": "object", "properties": {
+         **_SITE_PROPS,
+         "site_class"  : {"type": "string", "enum": ["A","B","C","D","E"]},
+         "T_star"      : {"type": "number", "description": "CMS conditioning period (default 1.0)."},
+         "include_cms" : {"type": "boolean", "description": "Include CMS (default true)."}}}},
+    {"name": "estimate_loss",
+     "description": "Building + value → AAL + damage. STATEFUL: ONE PSHA call for all steps.",
+     "inputSchema": {"type": "object", "properties": {
+         **_SITE_PROPS,
+         "site_class": {"type": "string", "enum": ["A","B","C","D","E"]},
+         **_BUILDING_PROP, **_REPL_COST_PROP,
+         "loss_type": {"type": "string", "enum": ["structural", "occupants"]}}}},
+    {"name": "evaluate_retrofit",
+     "description": "Before/after building → risk reduction. STATEFUL: ONE PSHA for both buildings.",
+     "inputSchema": {"type": "object", "properties": {
+         **_SITE_PROPS,
+         "site_class"          : {"type": "string", "enum": ["A","B","C","D","E"]},
+         "baseline_building"   : {"type": "string"},
+         "retrofitted_building": {"type": "string"},
+         **_REPL_COST_PROP}}},
+    {"name": "compute_scenario",
+     "description": "Deterministic M+R+Vs30 scenario → spectrum + damage. No source model needed.",
+     "inputSchema": {"type": "object", "properties": {
+         "magnitude"      : {"type": "number"},
+         "distance_km"    : {"type": "number"},
+         "vs30"           : {"type": "number"},
+         "tectonic_region": {"type": "string"},
+         **_BUILDING_PROP, **_REPL_COST_PROP}}},
+    {"name": "cache_stats",
+     "description": "L0 SessionStore + L1 HazardCache + source cache statistics.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "session_store_clear",
+     "description": "Evict all L0 SessionStore entries to force fresh PSHA on next call.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "get_city_exposure",
+     "description": "ESRM20 building stock for a city (count, taxonomy, replacement cost, occupants).",
+     "inputSchema": {"type": "object", "properties": {
+         **_SITE_PROPS,
+         "radius_km" : {"type": "number"},
+         "occ_types" : {"type": "string"},
+         **_BUILDING_PROP}}},
+    {"name": "help",
+     "description": "Discovery tool. topic='' for overview; topic='<toolname>' for detail.",
+     "inputSchema": {"type": "object", "properties": {
+         "topic": {"type": "string"}}}},
+]
+
+
+# Progress helper
+
+def _fmt_dur(s):
+    s = int(s); m, sec = divmod(s, 60)
+    return f"{m}m {sec}s" if m else f"{sec}s"
+
+
+def _make_progress_fn(token):
+    if not token:
+        return None
+    def _fn(done, total, label="", elapsed_s=0.0, eta_s=0.0):
+        msg = ("Loading ESHM20 source model" if done == 0 else
+               f"Branch {done}/{total}: {label} | Elapsed: {_fmt_dur(elapsed_s)} | ETA: ~{_fmt_dur(eta_s)}")
+        print(json.dumps({"jsonrpc":"2.0","method":"notifications/progress",
+                          "params":{"progressToken":token,"progress":done,
+                                    "total":total,"message":msg}}), flush=True)
+    return _fn
+
+
+# JSON-RPC 2.0 handler
+
+def handle(req):
+    method = req.get("method")
+    msg_id = req.get("id")
+    params = req.get("params", {})
+
+    if msg_id is None:
+        return None
+
+    if method == "initialize":
+        proto = params.get("protocolVersion", "2025-11-25")
+        return {"jsonrpc":"2.0","id":msg_id,"result":{
+            "protocolVersion": proto,
+            "capabilities"   : {"tools": {}},
+            "serverInfo"     : {"name": "eshm20-hazard-mcp", "version": "1.0"},
+        }}
+
+    if method == "tools/list":
+        return {"jsonrpc":"2.0","id":msg_id,"result":{"tools": TOOL_SCHEMAS}}
+
+    if method == "tools/call":
+        name      = params.get("name", "")
+        arguments = params.get("arguments", {})
+        meta      = params.get("_meta", {})
+
+        token       = meta.get("progressToken") if isinstance(meta, dict) else None
+        progress_fn = _make_progress_fn(token)
+        if progress_fn:
+            arguments["_progress"] = progress_fn
+
+        logger.info(f"tool: {name}")
+        if name not in TOOLS:
+            return {"jsonrpc":"2.0","id":msg_id,
+                    "error":{"code":-32601,"message":f"Unknown tool: {name}"}}
+        try:
+            result = TOOLS[name](arguments)
+        except Exception as e:
+            logger.error(f"Tool error [{name}]: {e}", exc_info=True)
+            return {"jsonrpc":"2.0","id":msg_id,
+                    "error":{"code":-32000,"message":str(e)}}
+        return {"jsonrpc":"2.0","id":msg_id,
+                "result":{"content":[{"type":"text","text":json.dumps(result,indent=2)}]}}
+
+    return {"jsonrpc":"2.0","id":msg_id,
+            "error":{"code":-32601,"message":f"Unknown method: {method}"}}
+
+
+# Main loop
+
+_MAX_LINE = 10_000
+
+def run():
+    logger.info("Server ready — listening on stdin")
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        if len(line) > _MAX_LINE:
+            print(json.dumps({"jsonrpc":"2.0","id":None,
+                              "error":{"code":-32600,
+                                       "message":f"Request exceeds {_MAX_LINE}-char limit"}}),
+                  flush=True)
+            continue
+        try:
+            resp = handle(json.loads(line))
+            if resp is not None:
+                print(json.dumps(resp), flush=True)
+        except json.JSONDecodeError as e:
+            print(json.dumps({"jsonrpc":"2.0","id":None,
+                              "error":{"code":-32700,"message":str(e)}}), flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        run()
+    except KeyboardInterrupt:
+        logger.info("Server stopped")
+        sys.exit(0)
+    except Exception as e:
+        logger.error(f"Fatal: {e}", exc_info=True)
+        sys.exit(1)

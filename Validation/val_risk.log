@@ -1,0 +1,234 @@
+(opensees) PS C:\Users\Sreenath Vemula\Desktop\ESHM20 MCP> & C:/anaconda3/envs/opensees/python.exe "c:/Users/Sreenath Vemula/Desktop/ESHM20 MCP/val_risk.py"
+
+
+  ──  V1 — CSV Reference Data Loading & Structure
+
+  CSV path : Sample Data/European_Risk_Admin1.csv
+  Records  : 739
+  ✓  V1-a  CSV loaded successfully
+  ✓  V1-b  > 700 Admin-1 records present
+  ✓  V1-c  CSV has (Romania, 'Bucharest')
+  ✓  V1-c  CSV has (Romania, 'Vrancea')
+  ✓  V1-c  CSV has (Turkey, 'Istanbul')
+  ✓  V1-c  CSV has (Albania, 'Tirane')
+  ✓  V1-c  CSV has (Italy, 'Calabria')
+  ✓  V1-c  CSV has (Greece, 'Peloponnese, Western Greece and the Ionian Islands')
+  ✓  V1-c  CSV has (Greece, 'Attica')
+  ✓  V1-c  CSV has (Portugal, 'Faro')
+  ✓  V1-c  CSV has (Switzerland, 'Basel-Stadt')
+  ✓  V1-c  CSV has (Portugal, 'Lisboa')
+  ✓  V1-c  CSV has (Germany, 'Berlin')
+  ✓  V1-d  Tirane residential AALR matches embedded ref
+  ✓  V1-e  Tirane total AALR matches embedded ref
+  ✓  V1-f  ESRM20 rank: Bucharest(4.243‰) > Lisboa(0.186‰)
+  ✓  V1-f  ESRM20 rank: Istanbul(2.926‰) > Berlin(0.000‰)
+  ✓  V1-f  ESRM20 rank: Tirane(1.662‰) > Attica(0.881‰)
+  ✓  V1-f  ESRM20 rank: Attica(0.881‰) > Berlin(0.000‰)
+  ✓  V1-f  ESRM20 rank: Calabria(1.740‰) > Basel-Stadt(0.288‰)
+
+
+  ──  V2 — Tirana Pin Test (offline; fragility-based fallback path)
+
+  Validates: fragility params, RP losses, damage probabilities
+  Source:    precomputed reference from ESRM20 fast-mode run
+compute_risk_from_hazard: tabulated 'structural' vulnerability not found for 'CR-LFINF-DUM_H4'; falling back to fragility-based path. Results will be less accurate than calibrated ESRM20 XML.
+  ✓  V2-a  vulnerability_source == 'fragility-based (fallback)'
+  ✓  V2-b  imt_used == 'SA(0.5)'
+  ✓  V2-c  AAL_ratio in (0, 0.05)
+  ✓  V2-d  AAL_currency is positive
+  ✓  V2-e  Synthetic-moderate AALR (‰) in [1, 8]  (1.307 in [1, 8])
+       Synthetic AALR = 1.3068 ‰   (ESRM20 Tirane residential ref = 1.6618 ‰)
+  ✓  V2-f  All 6 standard return periods present
+  ✓  V2-g  RP loss ratios non-decreasing (50→2475yr)
+       ELR: 50yr=0.0106  100yr=0.0208  200yr=0.0379  475yr=0.0748  975yr=0.1245  2475yr=0.2215
+  ✓  V2-h  Sa(g) non-decreasing with return period
+  ✓  V2-i  Sa @ 475yr > Sa @ 50yr
+  ✓  V2-j  P(>=extensive) > P(>=complete)
+  ✓  V2-j  P(>=moderate) > P(>=extensive)
+  ✓  V2-j  P(>=slight) > P(>=moderate)
+  ✓  V2-k  Sum(P_in_state) == 1.0 at 475yr
+  ✓  V2-l  P(≥moderate) > 0.5 at Tirana Sa@475yr (0.4986g)  [got 0.8953]
+  ✓  V2-m  P(≥slight) at Tirana Sa@475yr matches reference (±0.02)
+  ✓  V2-n  P(≥complete) at Tirana Sa@475yr matches reference (±0.02)
+
+
+  ──  V3 — Synthetic Hazard × Vulnerability Mechanics
+
+  ✓  V3-a  structural → source uses tabulated ESRM20 data
+  ✓  V3-b  occupants  → source uses tabulated ESRM20 data
+  ✓  V3-c  structural/LoL AAL ratio ≥ 10×  (got 36832.3×)
+       struct AAL=6.0729e-04  LoL AAL=1.6488e-08  ratio=36832.3×
+All refs failed for proj 188 / ESRM20_capacity_curves/capCurves_TEST_PGA.csv (refs tried: ['master', 'main'])
+get_fragility: no fragility data found for 'TEST_PGA'; using generic URM-like fallback (PGA, β=0.55)
+  ✓  V3-d  PGA-IMT vulnerability → imt_used == 'PGA'
+All refs failed for proj 188 / ESRM20_capacity_curves/capCurves_TEST_SA03.csv (refs tried: ['master', 'main'])
+get_fragility: no fragility data found for 'TEST_SA03'; using generic URM-like fallback (PGA, β=0.55)
+  ✓  V3-e  SA(0.3)-IMT vulnerability → imt_used == 'SA(0.3)'
+compute_risk_from_hazard: tabulated 'structural' vulnerability not found for 'CR-LFINF-DUL_H2'; falling back to fragility-based path. Results will be less accurate than calibrated ESRM20 XML.
+  ✓  V3-f  fallback path → source == 'fragility-based (fallback)'
+  ✓  V3-g  fallback AAL in (0, 1)
+
+
+  ──  V4 — AAL Integration Accuracy vs Dense Oracle
+
+  Tests numerical integration quality: Δλ × L convolution
+  ✓  V4-low  within 2% of oracle (computed=9.4889e-06  oracle=9.3280e-06  err=1.73%)
+  ✓  V4-moderate  within 2% of oracle (computed=6.0729e-04  oracle=5.9699e-04  err=1.73%)
+  ✓  V4-high  within 2% of oracle (computed=1.6397e-02  oracle=1.6119e-02  err=1.73%)
+  ✓  V4-zero  Zero-hazard → AAL == 0.0
+
+
+  ──  V5 — Return-Period Loss Physics
+
+  ✓  V5-a  loss ratios non-decreasing over all 6 RPs
+  ✓  V5-b  all loss ratios in [0, 1]
+  ✓  V5-c  Sa(g) non-decreasing over all 6 RPs
+  ✓  V5-d  2475yr ELR > 475yr ELR
+  ✓  V5-e  50yr ELR < 0.50
+  ✓  V5-f  expected_loss @ 475yr == round(ELR × cost, 2)
+  ✓  V5-g  AAL_currency == round(AAL_ratio × cost, 2)
+
+
+  ──  V6 — AAL Hazard Sensitivity
+
+  AAL must increase monotonically with site seismicity
+  AAL by seismicity: very_low=6.0729e-07  low=9.4889e-06  moderate=6.0729e-04  high=1.6397e-02
+  ✓  V6-a  AAL(very_low) < AAL(low)
+  ✓  V6-b  AAL(low)      < AAL(moderate)
+  ✓  V6-c  AAL(moderate) < AAL(high)
+  ✓  V6-d  high/very_low AAL ratio ≥ 100×  (got 27000×)
+
+
+  ──  V7 — Building-Type Vulnerability Ordering (same hazard, moderate seismicity)
+
+  Physical law: masonry_unreinf > masonry_confined ≈ RC_low_rise > RC_high_rise
+  (higher vulnerability → higher AAL at same site)
+
+  NOTE: fixtures include ALL SA_PERIODS so no period-lookup fallback fires.
+  In production the kernel always computes imts=['PGA','SA'] = all 15 periods.
+compute_risk_from_hazard: tabulated 'structural' vulnerability not found for 'MUR-CL99-LWAL-DNO_H2'; falling back to fragility-based path. Results will be less accurate than calibrated ESRM20 XML.
+compute_risk_from_hazard: tabulated 'structural' vulnerability not found for 'MCF-LWAL-DUL_H2'; falling back to fragility-based path. Results will be less accurate than calibrated ESRM20 XML.
+compute_risk_from_hazard: tabulated 'structural' vulnerability not found for 'CR-LFINF-CDL-0_H2'; falling back to fragility-based path. Results will be less accurate than calibrated ESRM20 XML.
+compute_risk_from_hazard: tabulated 'structural' vulnerability not found for 'CR-LDUAL-DUH_H8'; falling back to fragility-based path. Results will be less accurate than calibrated ESRM20 XML.
+  AAL by building type:
+    MUR-CL99-LWAL-DNO_H2                9.2540e-05
+    MCF-LWAL-DUL_H2                     8.4364e-05
+    CR-LFINF-CDL-0_H2                   7.0625e-05
+    CR-LDUAL-DUH_H8                     2.1441e-06
+  ✓  V7-a  AAL(masonry_unreinf) > AAL(RC_high_rise_ductile)
+  ✓  V7-b  AAL(masonry_unreinf) > AAL(RC_low_rise)
+  ✓  V7-c  AAL(masonry_confined) > AAL(RC_high_rise_ductile)
+
+
+  ──  V8 — Damage Probability Physics
+
+  Checks normalisation, complement, monotonicity at key IML levels
+  ✓  V8-a  sum(P_in_state) == 1.0 @ Sa=0.05g
+  ✓  V8-b  P(≥slight) ≥ P(≥moderate) @ 0.05g
+  ✓  V8-c  P(≥moderate) ≥ P(≥extensive) @ 0.05g
+  ✓  V8-d  P(≥extensive) ≥ P(≥complete) @ 0.05g
+  ✓  V8-e  ELR in [0, 1] @ Sa=0.05g
+  ✓  V8-a  sum(P_in_state) == 1.0 @ Sa=0.10g
+  ✓  V8-b  P(≥slight) ≥ P(≥moderate) @ 0.10g
+  ✓  V8-c  P(≥moderate) ≥ P(≥extensive) @ 0.10g
+  ✓  V8-d  P(≥extensive) ≥ P(≥complete) @ 0.10g
+  ✓  V8-e  ELR in [0, 1] @ Sa=0.10g
+  ✓  V8-a  sum(P_in_state) == 1.0 @ Sa=0.20g
+  ✓  V8-b  P(≥slight) ≥ P(≥moderate) @ 0.20g
+  ✓  V8-c  P(≥moderate) ≥ P(≥extensive) @ 0.20g
+  ✓  V8-d  P(≥extensive) ≥ P(≥complete) @ 0.20g
+  ✓  V8-e  ELR in [0, 1] @ Sa=0.20g
+  ✓  V8-a  sum(P_in_state) == 1.0 @ Sa=0.50g
+  ✓  V8-b  P(≥slight) ≥ P(≥moderate) @ 0.50g
+  ✓  V8-c  P(≥moderate) ≥ P(≥extensive) @ 0.50g
+  ✓  V8-d  P(≥extensive) ≥ P(≥complete) @ 0.50g
+  ✓  V8-e  ELR in [0, 1] @ Sa=0.50g
+  ✓  V8-a  sum(P_in_state) == 1.0 @ Sa=1.00g
+  ✓  V8-b  P(≥slight) ≥ P(≥moderate) @ 1.00g
+  ✓  V8-c  P(≥moderate) ≥ P(≥extensive) @ 1.00g
+  ✓  V8-d  P(≥extensive) ≥ P(≥complete) @ 1.00g
+  ✓  V8-e  ELR in [0, 1] @ Sa=1.00g
+  ✓  V8-a  sum(P_in_state) == 1.0 @ Sa=2.00g
+  ✓  V8-b  P(≥slight) ≥ P(≥moderate) @ 2.00g
+  ✓  V8-c  P(≥moderate) ≥ P(≥extensive) @ 2.00g
+  ✓  V8-d  P(≥extensive) ≥ P(≥complete) @ 2.00g
+  ✓  V8-e  ELR in [0, 1] @ Sa=2.00g
+  ✓  V8-f  ELR monotonically non-decreasing with Sa
+
+
+  ──  V9 — Output Schema Completeness & Type Checking
+
+  ✓  V9-a  key 'AAL_ratio' present in risk output
+  ✓  V9-a  key 'imt_used' present in risk output
+  ✓  V9-a  key 'loss_type' present in risk output
+  ✓  V9-a  key 'return_period_losses' present in risk output
+  ✓  V9-a  key 'taxonomy' present in risk output
+  ✓  V9-a  key 'vulnerability_source' present in risk output
+  ✓  V9-a  key 'weighted_functions' present in risk output
+  ✓  V9-b  loss_type preserved == 'structural'
+  ✓  V9-c  loss_type preserved == 'occupants'
+  ✓  V9-d  weighted_functions is non-empty list
+  ✓  V9-e  weighted_functions entries are (str, float) 2-tuples
+  ✓  V9-f  AAL_ratio is a float
+  ✓  V9-g  AAL_currency is a float when replacement_cost supplied
+  ✓  V9-h  RP 50yr entry present
+  ✓  V9-i  RP 50yr has 'sa_level_g'
+  ✓  V9-j  RP 50yr has 'expected_loss_ratio'
+  ✓  V9-k  RP 50yr has 'expected_loss'
+  ✓  V9-h  RP 100yr entry present
+  ✓  V9-i  RP 100yr has 'sa_level_g'
+  ✓  V9-j  RP 100yr has 'expected_loss_ratio'
+  ✓  V9-k  RP 100yr has 'expected_loss'
+  ✓  V9-h  RP 200yr entry present
+  ✓  V9-i  RP 200yr has 'sa_level_g'
+  ✓  V9-j  RP 200yr has 'expected_loss_ratio'
+  ✓  V9-k  RP 200yr has 'expected_loss'
+  ✓  V9-h  RP 475yr entry present
+  ✓  V9-i  RP 475yr has 'sa_level_g'
+  ✓  V9-j  RP 475yr has 'expected_loss_ratio'
+  ✓  V9-k  RP 475yr has 'expected_loss'
+  ✓  V9-h  RP 975yr entry present
+  ✓  V9-i  RP 975yr has 'sa_level_g'
+  ✓  V9-j  RP 975yr has 'expected_loss_ratio'
+  ✓  V9-k  RP 975yr has 'expected_loss'
+  ✓  V9-h  RP 2475yr entry present
+  ✓  V9-i  RP 2475yr has 'sa_level_g'
+  ✓  V9-j  RP 2475yr has 'expected_loss_ratio'
+  ✓  V9-k  RP 2475yr has 'expected_loss'
+  ✓  V9-l  imt_used is a non-empty string
+
+
+  ──  LIVE TESTS — Skipped (re-run with --live to execute)
+
+  ○  L1 Multi-city AALR rank ordering vs ESRM20 reference
+  ○  L2 AALR magnitude bounds (within 5× of residential reference)
+  ○  L3 Damage state physics at each city
+  ○  L4 Cross-building-type AAL ordering (high-seismicity city)
+  ○  L5 Exposure auto-cost sanity per country
+  ○  L6 Retrofit: retrofitted building gives lower AAL
+  ○  L7 LoL AAL << structural AAL for RC mid-rise
+
+
+  ──  SUMMARY
+
+
+  Total checks : 130
+  Passed       : 130
+  Failed       : 0
+  Skipped      : 7  (re-run with --live to execute live tests)
+
+  130/130
+
+  INTERPRETATION GUIDE
+
+  V1  CSV structure → data pipeline feeding ESRM20 benchmarks is intact
+  V2  Tirana pin    → fragility parsing + hazard convolution + RP solver correct
+  V3  Mechanics     → tabulated/fragility routing, IMT matching, LoL separation
+  V4  Integration   → trapezoidal AAL numerical accuracy within 2% of oracle
+  V5  RP physics    → loss curves monotone; monetary scaling exact
+  V6  Sensitivity   → AAL order of magnitude varies correctly with seismicity
+  V7  Vuln ordering → building-type hierarchy preserved (masonry > ductile RC)
+  V8  Damage probs  → P_in_state sums to 1; exceedance curves monotone
+  V9  Schema        → all required output keys present with correct types
+
+(opensees) PS C:\Users\Sreenath Vemula\Desktop\ESHM20 MCP> 

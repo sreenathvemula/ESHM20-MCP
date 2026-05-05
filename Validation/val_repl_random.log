@@ -1,0 +1,17 @@
+(opensees) PS C:\Users\Sreenath Vemula\Desktop\ESHM20 MCP> & C:/anaconda3/envs/opensees/python.exe "c:/Users/Sreenath Vemula/Desktop/ESHM20 MCP/val_repl_random.py"
+Random scenarios:
+  ('Italy', 41.9028, 12.4964, 'S-LFM-DUM_H4')
+  ('Greece', 37.9838, 23.7275, 'MCF-LWAL-DUL_H2')
+  ('Andorra', 42.5063, 1.5218, 'CR-LFINF-DUM_H4')
+  ('Romania', 44.4268, 26.1025, 'CR-LFINF-CDM-0_H4')
+  ('Portugal', 38.7223, -9.1393, 'CR-LDUAL-DUH_H8')
+  ('Albania', 41.3275, 19.8187, 'CR-LFINF-CDM-0_H4')
+[SKIP] Italy: no nearby assets
+[PASS] Greece     tax=MCF-LWAL-DUL_H2          per_building api=172139.49 manual=172139.49 score api=1.00 manual=1.00 assets=2891
+[PASS] Andorra    tax=CR-LFINF-DUM_H4          per_building api=460052.94 manual=460052.94 score api=1.00 manual=1.00 assets=89
+[PASS] Romania    tax=CR-LFINF-CDM-0_H4        per_building api=213632.57 manual=213632.57 score api=1.00 manual=1.00 assets=2242
+[PASS] Portugal   tax=CR-LDUAL-DUH_H8          per_building api=462217.39 manual=462217.39 score api=1.00 manual=1.00 assets=14545
+[PASS] Albania    tax=CR-LFINF-CDM-0_H4        per_building api=233400.00 manual=233400.00 score api=1.00 manual=1.00 assets=300
+
+Summary: 5/6 scenarios matched independent recomputation.
+(opensees) PS C:\Users\Sreenath Vemula\Desktop\ESHM20 MCP> 

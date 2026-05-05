@@ -1,0 +1,22 @@
+(opensees) PS C:\Users\Sreenath Vemula\Desktop\ESHM20 MCP> & C:/anaconda3/envs/opensees/python.exe "c:/Users/Sreenath Vemula/Desktop/ESHM20 MCP/val_cms.py"
+
+══════  UNIT TESTS  ══════
+  [✓] U1_bj2008_branches                  PASS  17 pairs exact to 1e-10
+  [✓] U2_pga_t0_mapping                   PASS  bj(0.01,1.0)=0.519148 got=0.519148
+  [✓] U3_cms_mean_formula                 PASS  Baker 2011 Eq.1 verified for 12 periods
+  [✓] U4_cms_sigma_formula                PASS  Baker 2011 Eq.3 verified for 12 periods
+  [✓] U5_eps_star_backcalc                PASS  CMS(T*)=0.21762106 target=0.21762106 rel_err=2.55e-16
+  [✓] U6_cov_diagonal                     PASS  diag(Cov) == σ_CMS² for 12 periods
+  [✓] U7_cov_offdiag_schur                PASS  Schur == MATLAB sigmaCond(1,2) < 3e-17 for 5 pairs
+  [✓] U8_cov_symmetry                     PASS  Symmetric for all 66 off-diagonal pairs
+  [✓] U9_cov_psd                          PASS  min eigenvalue = 4.287e-17 (threshold -1e-10)
+c:\Users\Sreenath Vemula\Desktop\ESHM20 MCP\val_cms.py:428: UserWarning: compute_cms: T_star=0 (PGA) is not a valid conditioning period. Baker (2011) and CS_Selection always condition on SA(T*) with T* >= 0.05 s. Clamping T_star to 0.05 s.
+  _run_u10()
+  [✓] U10_tstar_clamp                     PASS  T_star=0 → clamped to 0.05
+  [✓] U11_bj2008_bounds                   PASS  boundary T=0.01 and T=10 s handled
+  [✓] U12_rho_self                        PASS  ρ(T,T)=1.0 for all 9 test periods
+
+════════════════════════════════════════════════════════════
+  RESULTS:  12 passed  |  0 failed  |  0 skipped  |  12 total
+════════════════════════════════════════════════════════════
+(opensees) PS C:\Users\Sreenath Vemula\Desktop\ESHM20 MCP> 

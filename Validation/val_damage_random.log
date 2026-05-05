@@ -1,0 +1,29 @@
+(opensees) PS C:\Users\Sreenath Vemula\Desktop\ESHM20 MCP> & C:/anaconda3/envs/opensees/python.exe "c:/Users/Sreenath Vemula/Desktop/ESHM20 MCP/val_damage_random.py"
+Random scenarios (taxonomy, Sa[g], loss_type):
+  ('CR_LFINF-CDL-5_H3', 0.90858, 'occupants')
+  ('CR_LFM-CDM-5_H4', 0.11607, 'structural')
+  ('S_LFBR-DUM_H6', 0.07240, 'occupants')
+  ('S_LWAL-DUM_H9', 0.18727, 'occupants')
+  ('S_LFINF-DUM_H8', 0.40425, 'occupants')
+  ('CR_LWAL-DUH_H1', 0.12051, 'structural')
+  ('CR_LFINF-CDH-30_H4', 1.36090, 'structural')
+  ('W_LFM-DUM_H2', 0.18690, 'structural')
+  ('CR_LFM-CDM-25_H6', 0.07817, 'occupants')
+  ('CR_LFINF-CDN-0_H1', 0.15989, 'occupants')
+  ('CR_LDUAL-DUM_H4', 0.58641, 'structural')
+  ('CR_LFINF-CDH-10_H5', 0.44390, 'occupants')
+[PASS] CR_LFINF-CDL-5_H3              occupants  sa=0.90858 LR api=0.0067233876 manual=0.0067233876 src=nrml
+[PASS] CR_LFM-CDM-5_H4                structural sa=0.11607 LR api=0.0022045230 manual=0.0022045230 src=nrml
+[PASS] S_LFBR-DUM_H6                  occupants  sa=0.07240 LR api=0.0000000000 manual=0.0000000000 src=nrml     
+[PASS] S_LWAL-DUM_H9                  occupants  sa=0.18727 LR api=0.0000000000 manual=0.0000000000 src=nrml     
+[PASS] S_LFINF-DUM_H8                 occupants  sa=0.40425 LR api=0.0000015152 manual=0.0000015152 src=nrml     
+[PASS] CR_LWAL-DUH_H1                 structural sa=0.12051 LR api=0.0000000100 manual=0.0000000100 src=nrml     
+[PASS] CR_LFINF-CDH-30_H4             structural sa=1.36090 LR api=0.0510833061 manual=0.0510833061 src=nrml
+[PASS] W_LFM-DUM_H2                   structural sa=0.18690 LR api=0.0000000100 manual=0.0000000100 src=nrml     
+[PASS] CR_LFM-CDM-25_H6               occupants  sa=0.07817 LR api=0.0000000000 manual=0.0000000000 src=nrml     
+[PASS] CR_LFINF-CDN-0_H1              occupants  sa=0.15989 LR api=0.0000014334 manual=0.0000014334 src=nrml     
+[PASS] CR_LDUAL-DUM_H4                structural sa=0.58641 LR api=0.0998619780 manual=0.0998619780 src=nrml     
+[PASS] CR_LFINF-CDH-10_H5             occupants  sa=0.44390 LR api=0.0000076019 manual=0.0000076019 src=nrml     
+
+Summary: 12/12 checked random scenarios matched independent GitLab-data oracle.
+(opensees) PS C:\Users\Sreenath Vemula\Desktop\ESHM20 MCP> 

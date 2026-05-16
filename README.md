@@ -1,8 +1,16 @@
 # ESHM20-MCP — European Seismic Hazard & Risk via Model Context Protocol
 
-> **An AI-accessible PSHA and seismic risk engine for Europe**, exposing the European Seismic Hazard Model 2020 (ESHM20) and European Seismic Risk Model 2020 (ESRM20) as callable MCP tools backed by `openquake.hazardlib`.
+> **An AI-accessible PSHA and seismic risk engine for Europe**, exposing the European Seismic Hazard Model 2020 (ESHM20) and European Seismic Risk Model 2020 (ESRM20) as callable MCP tools backed by `openquake.hazardlib`. The server additionally supports **conditional-spectrum ground-motion record selection** from the Engineering Strong-Motion database and a **four-axis epistemic-sensitivity sweep** around any baseline configuration.
 
 ESHM20-MCP lets AI agents, engineering workflows, or automated pipelines compute seismic hazard and risk for any European site without writing OpenQuake configuration files. Inputs use natural-language parameters (city name, EC8 site class, building type); outputs are structured JSON ready for structural design, insurance pricing, or emergency planning.
+
+### Associated paper
+
+The design, validation, and end-to-end demonstration of the server are described in:
+
+> **Vemula, S., Gatti, F., & Jehel, P. (2026).** *Agentic Probabilistic Seismic Hazard and Risk Analysis.* Manuscript under review.
+
+Authors are with Université Paris-Saclay, CentraleSupélec, ENS Paris-Saclay, CNRS, LMPS — Laboratoire de Mécanique Paris-Saclay, 91190 Gif-sur-Yvette, France. Please cite the paper when using this software in academic work.
 
 ***
 
@@ -107,7 +115,7 @@ Arias Intensity, CAV, and significant duration are **not available** from the ES
 
 ***
 
-## MCP Tools (18 total)
+## MCP Tools (20 total)
 
 ### Setup & Discovery
 
@@ -146,6 +154,8 @@ Arias Intensity, CAV, and significant duration are **not available** from the ES
 | `evaluate_retrofit` | Before/after building type → AAL reduction + annual monetary benefit |
 | `compute_scenario` | Deterministic M/R/Vs30 → ground motion spectrum + building damage |
 | `get_city_exposure` | ESRM20 building stock, replacement costs, and occupants at a site |
+| `select_records` | Conditional-spectrum ground-motion record selection: CMS + disaggregation → ESM (Mascandola et al. 2026) candidates → Baker–Lee (2018) optimisation; returns selected suite + ε + loosening stage |
+| `compute_sensitivity` | Four-axis epistemic sweep — Vs30 (0.5×/1×/1.5×), building taxonomy, source-model branches, GMPE option — around a baseline; returns relative range of PGA, SA(T\*), AAL and the dominant axis |
 
 ***
 
@@ -333,19 +343,22 @@ After the first download all computations run fully offline.
 
 ## Validation
 
-**`val_risk.py`** runs offline unit tests (V1–V9) covering CSV parsing, cost identities, occupant formulas, AAL integration accuracy, return-period loss physics, and output schema completeness. Live integration tests (L1–L7) compare multi-city AAL-R rank ordering against the ESRM20 reference CSV and are enabled with `--live`.
+The `Validation/` directory groups the verification scripts and pinned outputs that back the associated paper:
 
-**`val_source.py`** validates NRML source parsing and logic-tree branch loading.
-
-**`val_cms.py`** validates Conditional Mean Spectrum physics (Baker–Jayaram correlation, disaggregation consistency).
-
-**`val_exposure.py`** validates ESRM20 exposure CSV parsing, occupant formulas, and cost identities.
-
-**`PSA_From_API.py`** compares server output against the SHARE/EFEHR hazard API for cross-validation of spectral accelerations.
+- **`val_risk.py`** runs offline unit tests (V1–V9) covering CSV parsing, cost identities, occupant formulas, AAL integration accuracy, return-period loss physics, and output schema completeness. Live integration tests (L1–L7) compare multi-city AAL-R rank ordering against the ESRM20 reference CSV and are enabled with `--live`.
+- **`val_source.py`** validates NRML source parsing and logic-tree branch loading.
+- **`val_cms.py`** validates Conditional Mean Spectrum physics (Baker–Jayaram correlation, disaggregation consistency).
+- **`val_exposure.py`** validates ESRM20 exposure CSV parsing, occupant formulas, and cost identities.
+- **`val_vulnerability.py`**, **`val_damage_random.py`**, **`val_repl_random.py`** complement the suite with fragility/vulnerability round-trip checks.
+- **`psa_validation.py`** compares the server hazard output against the SHARE pan-European reference at 73 European cities at the 475-year and 2,475-year return periods; pinned outputs are in `psa_share_475_2475.json` and `psa_val_fast_nasm3_nfsm2_gmpe1.json/.txt`.
+- **`val_eshm20_extras.py`** runs the end-to-end paper panel: epistemic-sensitivity sweep at three demonstration cities and at ten European capitals, plus conditional-spectrum record selection at the same panel. Pinned outputs are in `eshm20_10cities_extras_paper.csv` and `eshm20_10cities_extras_paper.json`.
+- **`PSA_From_API.py`** compares server output against the SHARE/EFEHR hazard API for cross-validation of spectral accelerations.
 
 ```bash
-python val_risk.py             # offline unit tests
-python val_risk.py --live      # + live network tests (requires GitLab access)
+python Validation/val_risk.py             # offline unit tests
+python Validation/val_risk.py --live      # + live network tests (requires GitLab access)
+python Validation/psa_validation.py       # regenerate the 73-city SHARE comparison
+python Validation/val_eshm20_extras.py    # regenerate the 10-capital paper panel
 ```
 
 ***
@@ -353,27 +366,53 @@ python val_risk.py --live      # + live network tests (requires GitLab access)
 ## Repository Structure
 
 ```
-server.py            MCP JSON-RPC 2.0 server and tool registry (v1.0)
-tools.py             All 18 MCP tool implementations + stateful helpers
-domain_layer.py      Engineering workflow layer (design_spectrum, estimate_loss, …)
-hazard_kernel.py     Engine abstraction + 3-level cache routing (L0/L1/L2)
-hazard_cache.py      L1 two-level cache with bilinear spatial interpolation
-psha_engine.py       Classical PSHA engine (run_fast / compute_cms)
-source_loader.py     ESHM20 source branch loading and LT weight resolution
-nrml_parser.py       NRML 0.4/0.5 XML parser → OpenQuake source objects
-site_model.py        ESHM20 site model parameter lookup (CSV + XML formats)
-vulnerability.py     ESRM20 fragility/vulnerability + AAL integration
-exposure.py          ESRM20 exposure model spatial queries
-geocoder.py          European city → lat/lon (built-in DB + Nominatim fallback)
-gitlab_cache.py      GitLab API download + local file cache
-session_store.py     L0 in-process TTL+LRU SessionStore
-config.py            Region routing, IM levels, GMPE fallback LTs, constants
-clear_cache.py       Utility: wipe ~/.eshm20_cache on disk
-val_risk.py          Offline + live risk pipeline validation
-val_source.py        Source loading and NRML parsing validation
-val_cms.py           CMS physics validation
-val_exposure.py      Exposure model validation
-PSA_From_API.py      Reference spectra from SHARE API (comparison utility)
+server.py              MCP JSON-RPC 2.0 server and 20-tool registry
+tools.py               All 20 MCP tool implementations + stateful helpers
+domain_layer.py        Engineering workflow layer (design_spectrum, estimate_loss, …)
+hazard_kernel.py       Engine abstraction + 3-level cache routing (L0/L1/L2)
+hazard_cache.py        L1 two-level cache with bilinear spatial interpolation
+psha_engine.py         Classical PSHA engine (run_fast / compute_cms)
+source_loader.py       ESHM20 source branch loading and LT weight resolution
+nrml_parser.py         NRML 0.4/0.5 XML parser → OpenQuake source objects
+site_model.py          ESHM20 site model parameter lookup (CSV + XML formats)
+vulnerability.py       ESRM20 fragility/vulnerability + AAL integration
+exposure.py            ESRM20 exposure model spatial queries
+geocoder.py            European city → lat/lon (built-in DB + Nominatim fallback)
+gitlab_cache.py        GitLab API download + local file cache
+session_store.py       L0 in-process TTL+LRU SessionStore
+config.py              Region routing, IM levels, GMPE fallback LTs, constants
+esm_client.py          Engineering Strong-Motion (ESM) database client
+record_selection.py    Conditional-spectrum record selection (Baker–Lee 2018)
+sensitivity.py         Four-axis epistemic-sensitivity sweep
+clear_cache.py         Utility: wipe ~/.eshm20_cache on disk
+
+ESHM20-ESRM20-skill.md User-facing skill description for the 20 tools
+
+Validation/            Verification scripts and pinned outputs for the paper
+  val_risk.py          Offline + live risk pipeline validation
+  val_source.py        Source loading and NRML parsing validation
+  val_cms.py           CMS physics validation
+  val_exposure.py      Exposure model validation
+  val_vulnerability.py Vulnerability table round-trip checks
+  val_damage_random.py Randomised damage-probability validation
+  val_repl_random.py   Replacement-cost identity check
+  val_eshm20.py        End-to-end ESHM20 sanity run
+  val_eshm20_extras.py Paper panel: 10-capital sensitivity + record selection
+  psa_validation.py    73-city SHARE comparison
+  check_sources.py     Source-model logic-tree audit
+
+Figures/               Paper figures + generator scripts
+  figure_1_*.png       Server architecture and call flow (Fig. 1)
+  fig_tool_catalogue_v2.png         Tool catalogue (Fig. 2)
+  figure_s2_*.png      SHARE 73-city residual maps (Fig. 3)
+  fig_tornado_4axis_demo.png        Epistemic tornado (Fig. 4)
+  fig_sensitivity_combined.png      Capital-city sensitivity (Fig. 5)
+  fig_recsel_MR_scatter.png         Record selection M–R plot (Fig. 6)
+  fig_recsel_CMS_overlay_*.png      CMS overlay (Fig. 7)
+  sources/             Python generators for the paper figures
+
+PSA_From_API.py        Reference spectra from SHARE API (comparison utility)
+USGS_Vs30.py           Standalone USGS Vs30 fetcher
 ```
 
 ***
@@ -394,10 +433,17 @@ All files are cached locally at `~/.eshm20_cache` after first download.
 
 ## References
 
-1. Danciu L et al. (2021). *The 2020 European Seismic Hazard Model.* EFEHR Technical Report 001. https://doi.org/10.12686/a15
-2. Crowley H et al. (2021). *European Seismic Risk Model (ESRM20).* EFEHR Technical Report 002. DOI: 10.7414/EUC-EFEHR-TR002-ESRM20
-3. Kotha SR et al. (2020). A regionally-adaptable ground-motion model for shallow crustal earthquakes in Europe. *Bull. Earthquake Eng.*
-4. Kotha SR et al. (2022). A new approach to site amplification modelling for KothaEtAl2020. *Bull. Earthquake Eng.*
-5. Baker JW (2011). Conditional Mean Spectrum: Tool for ground-motion selection. *J. Struct. Eng.* 137(3).
-6. Baker JW & Jayaram N (2008). Correlation of spectral acceleration values from NGA ground motion models. *Earthquake Spectra* 24(1).
-7. Heath DC et al. (2020). A global hybrid Vs30 map with a topographic slope–based default and regional updates. *Bull. Seismol. Soc. Am.*
+1. Vemula S, Gatti F, Jehel P (2026). *Agentic Probabilistic Seismic Hazard and Risk Analysis.* Manuscript under review.
+2. Danciu L et al. (2021). *The 2020 European Seismic Hazard Model.* EFEHR Technical Report 001. https://doi.org/10.12686/a15
+3. Crowley H et al. (2021). *European Seismic Risk Model (ESRM20).* EFEHR Technical Report 002. DOI: 10.7414/EUC-EFEHR-TR002-ESRM20
+4. Kotha SR et al. (2020). A regionally-adaptable ground-motion model for shallow crustal earthquakes in Europe. *Bull. Earthquake Eng.*
+5. Kotha SR et al. (2022). A new approach to site amplification modelling for KothaEtAl2020. *Bull. Earthquake Eng.*
+6. Baker JW (2011). Conditional Mean Spectrum: Tool for ground-motion selection. *J. Struct. Eng.* 137(3).
+7. Baker JW & Jayaram N (2008). Correlation of spectral acceleration values from NGA ground motion models. *Earthquake Spectra* 24(1).
+8. Baker JW & Lee C (2018). An improved algorithm for selecting ground motions to match a conditional spectrum. *J. Earthquake Eng.* 22(4).
+9. Jayaram N, Lin T, Baker JW (2011). A computationally efficient ground-motion selection algorithm for matching a target response spectrum mean and variance. *Earthquake Spectra* 27(3).
+10. Mascandola C et al. (2026). *The Engineering Strong-Motion database (ESM) v3.* In press. https://doi.org/10.13127/esm.3
+11. Heath DC et al. (2020). A global hybrid Vs30 map with a topographic slope–based default and regional updates. *Bull. Seismol. Soc. Am.*
+12. Pagani M et al. (2014). OpenQuake Engine: An open hazard (and risk) software for the Global Earthquake Model. *Seismol. Res. Lett.* 85(3), 692–702.
+13. Field EH, Jordan TH, Cornell CA (2003). OpenSHA: A developing community-modeling environment for seismic hazard analysis. *Seismol. Res. Lett.* 74(4), 406–419.
+14. Anthropic (2024). *Introducing the Model Context Protocol.* https://www.anthropic.com/news/model-context-protocol

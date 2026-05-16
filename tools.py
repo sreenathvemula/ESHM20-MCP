@@ -230,7 +230,11 @@ def tool_compute_hazard(args):
     incl_pgv = bool(args.get("include_pgv", False))
     skip_surface = bool(args.get("bedrock_only", False))
 
-    imts     = ["PGA", "PGV"] if incl_pgv else ["PGA"]
+    # Cache-friendly: always compute SA alongside PGA. The extra SA curves
+    # cost ~25% more on the first PSHA but let subsequent compute_uhs,
+    # compute_cms, design_spectrum, select_records, compute_sensitivity
+    # hit the L0/L1 cache instead of re-running PSHA.
+    imts     = ["PGA", "SA"] + (["PGV"] if incl_pgv else [])
 
     logger.info(f"compute_hazard {site_name} Tr={rp} vs30={site_vs30}")
 
@@ -921,6 +925,522 @@ def tool_session_store_clear(args):
     }
 
 
+# ---------------------------------------------------------------------------
+# Sensitivity / epistemic uncertainty
+# ---------------------------------------------------------------------------
+
+def tool_compute_sensitivity(args):
+    """Run a four-axis sensitivity analysis (source-model, GMPE, Vs30, building).
+
+    Returns the absolute PGA, Sa(T*) and AAL at each parameter value, the
+    relative range with respect to the baseline, and a ranking of which
+    axis dominates the variability at this site. See sensitivity.py for
+    algorithm details.
+    """
+    from sensitivity import sensitivity_analyzer
+    return sensitivity_analyzer.run(args)
+
+
+# ---------------------------------------------------------------------------
+# Ground-motion record selection (ESM + Baker 2018 + Jayaram 2011)
+# ---------------------------------------------------------------------------
+
+def tool_select_records(args):
+    """
+    Select N ground-motion records from ESM that match the Conditional Mean
+    Spectrum at a target site and conditioning period, using the algorithm
+    of Baker & Lee (2018) / Jayaram, Lin & Baker (2011).
+
+    Pipeline
+    --------
+        1. Resolve site → (lat, lon, Vs30) and the CMS at T*.
+        2. Build the candidate record database from ESM
+           (fdsnws/event → esmws/flatfile, cached on disk).
+        3. Extract RotD50 log-Sa matrix at the CMS target periods.
+        4. Stage 1 — simulate target spectra; Stage 2 — find best matches;
+           Stage 3 — greedy optimisation.
+        5. Write a text file with one ESM waveform-download URL per record.
+
+    Required input arguments:
+        n_records           : int, default 11
+        building_type       : str (resolves T*)  — OR  T_star (s)
+
+    Optional:
+        city, country, latitude, longitude, return_period
+        is_scaled (default true), max_scale (default 4.0)
+        min_mag, max_mag (defaults: 0.5 around CMS modal M)
+        min_distance_km, max_distance_km (defaults: 0, 200 km)
+        min_vs30, max_vs30 (defaults: 0, 2500 m/s)
+        component  : "rotd50" (default) | "rotd100" | "u" | "v" | "w"
+        max_events : safety cap on candidate events (default 200)
+        max_records: safety cap on candidate records (default 5000)
+        n_trials   : Monte-Carlo trials in Stage 1 (default 20)
+        n_loop     : refinement passes in Stage 3 (default 2)
+        seed       : RNG seed for repeatability (default 0)
+        output_file: filename for the URL list (default selected_records.txt
+                     in the cache directory)
+    """
+    from pathlib import Path
+    import time as _t
+    import re as _re
+
+    import numpy as np
+    import pandas as pd
+
+    from config import CACHE_DIR, SA_PERIODS, VS30_BEDROCK
+    from domain_layer import _resolve_site_and_vs30
+    from psha_engine  import compute_cms
+    from vulnerability import resolve_taxonomy
+    from esm_client    import (
+        build_record_set, extract_log_sa_matrix, ESM_PERIODS,
+    )
+    from record_selection import (
+        RecordSelector, TargetSpectrum,
+        selection_summary_table, write_selection_to_textfile,
+    )
+
+    progress_fn = args.get("_progress")
+
+    # ---- Site & Vs30 -------------------------------------------------
+    lat, lon, site_name, loc_src, vs30, site_class, err = _resolve_site_and_vs30(args)
+    if err:
+        return {"success": False, "error": err}
+    assert lat is not None and lon is not None and vs30 is not None
+
+    rp        = float(args.get("return_period", 475))
+    n_records = int(args.get("n_records", 11))
+    if n_records < 1:
+        return {"success": False, "error": "n_records must be ≥ 1"}
+
+    # Conditioning period: explicit T_star wins; else derived from building
+    building_type = args.get("building_type", "")
+    T_star_arg    = args.get("T_star")
+    if T_star_arg is not None:
+        T_star = float(T_star_arg)
+    elif building_type:
+        try:
+            taxonomy = resolve_taxonomy(building_type)
+            T_star   = _tstar_from_taxonomy(taxonomy)
+            if T_star is None or T_star == 0:
+                T_star = 1.0
+        except Exception:
+            T_star = 1.0
+    else:
+        T_star = 1.0
+
+    if T_star <= 0:
+        T_star = 0.05    # clamp for CMS validity (Baker 2011)
+
+    # ---- CMS at the conditioning period ----------------------------
+    logger.info(
+        f"select_records: site={site_name} (lat={lat:.3f}, lon={lon:.3f}, "
+        f"Vs30={vs30:.0f}) T*={T_star:.2f}s Tr={rp}yr n_records={n_records}"
+    )
+    # STATEFUL: fetch hcurves via kernel (L0/L1 hit if site already computed
+    # via compute_hazard / compute_uhs / compute_cms / etc.). Passing hcurves
+    # into compute_cms skips the PSHA step inside compute_cms.
+    try:
+        hc_result = _hcurves_result(lat, lon, vs30, ["PGA", "SA"], args)
+        hcurves   = hc_result.hcurves
+        if hc_result.from_cache:
+            logger.info("select_records: L0/L1 cache hit — PSHA skipped")
+    except Exception as e:
+        return {"success": False, "error": f"Hazard computation failed: {e}"}
+
+    try:
+        cms = compute_cms(
+            lat, lon, vs30=vs30,
+            T_star=T_star, return_period=rp,
+            progress_fn=progress_fn,
+            hcurves=hcurves,        # STATEFUL: skip internal PSHA
+            n_asm=args.get("n_asm"),
+            n_fsm=args.get("n_fsm"),
+            gmpe_mode=args.get("gmpe_mode"),
+        )
+    except Exception as e:
+        return {"success": False, "error": f"CMS computation failed: {e}"}
+
+    # CMS periods are 0.0 (PGA) + SA_PERIODS (17 ESHM20 periods)
+    cms_periods_all = [0.0] + list(SA_PERIODS)
+    def _fmt_key(T):
+        return "PGA" if T == 0 else f"SA({T}s)"
+    cms_sa = np.array([cms["CMS_Sa_g"][_fmt_key(T)] for T in cms_periods_all])
+    cms_sd = np.array([cms["CMS_conditional_sigma"][_fmt_key(T)] for T in cms_periods_all])
+
+    # Only target periods strictly > 0 are usable (ESM does not return PGA
+    # alongside Sa columns with the same naming convention).
+    target_periods = np.array([T for T in cms_periods_all if T > 0])
+    target_idx     = [i for i, T in enumerate(cms_periods_all) if T > 0]
+    target_mean    = np.log(cms_sa[target_idx])
+    target_std     = cms_sd[target_idx]
+
+    # Build conditional covariance matrix from CMS_covariance dict
+    n_T = len(target_periods)
+    cov = np.zeros((n_T, n_T))
+    cms_cov = cms.get("CMS_covariance", {})
+    for i, Ti in enumerate(target_periods):
+        for j, Tj in enumerate(target_periods):
+            keys = [
+                (_fmt_key(Ti), _fmt_key(Tj)),
+                (_fmt_key(Tj), _fmt_key(Ti)),
+            ]
+            for k in keys:
+                if k in cms_cov:
+                    cov[i, j] = float(cms_cov[k])
+                    break
+            else:
+                # Fall back to ρ × σ_i × σ_j (rho ≈ 1 on diagonal)
+                cov[i, j] = (target_std[i] * target_std[j]
+                             * (1.0 if i == j else 0.0))
+
+    # Locate T_cond column in the target-period array (closest period)
+    cond_idx = int(np.argmin(np.abs(target_periods - T_star)))
+    sa_cond_target = float(np.exp(target_mean[cond_idx]))
+
+    target = TargetSpectrum(
+        periods   = target_periods,
+        mean_lnSa = target_mean,
+        cov_lnSa  = cov,
+        std_lnSa  = target_std,
+        T_cond    = float(T_star),
+        sa_cond_g = sa_cond_target,
+        cond      = True,
+    )
+
+    # ---- Disaggregation-anchored filters ---------------------------
+    # The hazard at (site, T*, Tr) is dominated by a specific (M, R) range
+    # (the "deaggregation"). To respect that physics, default filters are
+    # tightly anchored to the disagg mean values and to the target site's
+    # Vs30. The user can still override any bound explicitly.
+    disagg  = cms.get("disaggregation", {})
+    M_mean  = float(disagg.get("mean_M",   6.0))
+    R_mean  = float(disagg.get("mean_R_km", 30.0))
+    M_mode  = float(disagg.get("mode_M",   M_mean))
+    R_mode  = float(disagg.get("mode_R_km", R_mean))
+
+    # Anchor on the average of mean and mode (robust to either being shifted)
+    M_anchor = 0.5 * (M_mean + M_mode)
+    R_anchor = 0.5 * (R_mean + R_mode)
+
+    # Tight defaults (engineering standard practice):
+    #   - magnitude band:    M_anchor ± 0.5
+    #   - distance band:     0 .. max(40 km, 1.5 × R_anchor)
+    #   - Vs30 band:         site_vs30 × [0.6, 1.7]   (≈ ½ EC8 class width)
+    #   - max_scale:         3.0  (CFR 35-style; conservative)
+    M_TOL_TIGHT      = 0.50
+    R_FACTOR_TIGHT   = 1.5
+    R_FLOOR_TIGHT    = 40.0
+    VS30_LO_TIGHT    = 0.60
+    VS30_HI_TIGHT    = 1.70
+    MAX_SCALE_TIGHT  = 3.0
+    PER_EVENT_TIGHT  = max(1, n_records // 3)   # ⌈n/3⌉ → 2 for n=7
+
+    def _tight_bounds():
+        return dict(
+            min_mag  = max(3.5, M_anchor - M_TOL_TIGHT),
+            max_mag  = min(9.0, M_anchor + M_TOL_TIGHT),
+            min_dist = 0.0,
+            max_dist = max(R_FLOOR_TIGHT, R_FACTOR_TIGHT * R_anchor),
+            min_vs30 = max(100.0, VS30_LO_TIGHT * vs30),
+            max_vs30 =                VS30_HI_TIGHT * vs30,
+            max_scale= MAX_SCALE_TIGHT,
+            per_event= PER_EVENT_TIGHT,
+        )
+
+    tight = _tight_bounds()
+
+    # User overrides win over disagg-anchored defaults.
+    min_mag      = float(args.get("min_mag",         tight["min_mag"]))
+    max_mag      = float(args.get("max_mag",         tight["max_mag"]))
+    min_dist     = float(args.get("min_distance_km", tight["min_dist"]))
+    max_dist     = float(args.get("max_distance_km", tight["max_dist"]))
+    min_vs30     = float(args.get("min_vs30",        tight["min_vs30"]))
+    max_vs30     = float(args.get("max_vs30",        tight["max_vs30"]))
+    max_scale    = float(args.get("max_scale",       tight["max_scale"]))
+    per_event_cap = int(args.get("max_records_per_event", tight["per_event"]))
+
+    component   = args.get("component", "rotd50")
+    max_events  = int(args.get("max_events", 200))
+    max_recs    = int(args.get("max_records_pool", 5000))
+    is_scaled   = bool(args.get("is_scaled", True))
+    n_trials    = int(args.get("n_trials", 20))
+    n_loop      = int(args.get("n_loop", 2))
+    seed        = int(args.get("seed", 0))
+    start_time  = args.get("start_time", "1968-01-01T00:00:00")
+    end_time    = args.get("end_time",   "2025-12-31T23:59:59")
+
+    if progress_fn:
+        try: progress_fn(0, 1, "querying ESM events", 0.0, 0.0)
+        except Exception: pass
+
+    # -------- Iterative loosening (engineering-safe expansion) -------
+    # Stage 0: tight (disagg-anchored).
+    # Stage 1: ± stage values widened by ~33% in M, ~50% in R, Vs30 ±~80%, scale up to 4.
+    # Stage 2: another ~33%/~50%/~+30% widen, scale up to user max_scale.
+    # We stop expanding as soon as the selector successfully returns N records.
+    LOOSEN_STAGES = [
+        # (M_pad_extra, R_pad_factor, vs30_factor_extra, max_scale)
+        (0.00, 1.00, 0.00, max_scale),                       # tight
+        (0.25, 1.50, 0.20, max(max_scale, 3.5)),             # loosen 1
+        (0.50, 2.50, 0.40, max(max_scale, 4.0)),             # loosen 2
+    ]
+
+    last_err = None
+    df_valid = ln_sa = None
+    result = None
+    used_filters = None
+    pool_per_event_cap_used = per_event_cap
+
+    for stage_idx, (M_pad, R_factor, vs_pad, scale_cap) in enumerate(LOOSEN_STAGES):
+        cur_min_mag  = max(3.0, min_mag - M_pad)
+        cur_max_mag  = min(9.0, max_mag + M_pad)
+        cur_max_dist = max_dist * R_factor
+        cur_min_vs30 = max(50.0, min_vs30 * (1.0 - vs_pad))
+        cur_max_vs30 =           max_vs30 * (1.0 + vs_pad)
+        cur_max_scale = scale_cap
+        # Loosen per-event cap one step after first failure
+        cur_per_event = per_event_cap if stage_idx == 0 else max(per_event_cap, 3)
+
+        logger.info(
+            f"select_records stage {stage_idx}: M∈[{cur_min_mag:.2f},{cur_max_mag:.2f}] "
+            f"Rjb≤{cur_max_dist:.0f}km Vs30∈[{cur_min_vs30:.0f},{cur_max_vs30:.0f}] "
+            f"max_scale={cur_max_scale:.1f} per_event_cap={cur_per_event}"
+        )
+
+        t0 = _t.monotonic()
+        df, info = build_record_set(
+            min_mag=cur_min_mag, max_mag=cur_max_mag,
+            min_dist_km=min_dist, max_dist_km=cur_max_dist,
+            min_vs30=cur_min_vs30, max_vs30=cur_max_vs30,
+            component=component,
+            max_events=max_events, max_records=max_recs,
+            start_time=start_time, end_time=end_time,
+            progress_fn=progress_fn,
+        )
+        info["fetch_seconds"] = round(_t.monotonic() - t0, 1)
+
+        if len(df) == 0:
+            last_err = (
+                f"No ESM records at stage {stage_idx} filters "
+                f"M∈[{cur_min_mag},{cur_max_mag}] Rjb≤{cur_max_dist:.0f}km "
+                f"Vs30∈[{cur_min_vs30:.0f},{cur_max_vs30:.0f}]"
+            )
+            continue
+
+        # Per-event diversity cap on the candidate pool (closest-to-anchor).
+        # Score each record by composite distance to (M_anchor, R_anchor, vs30):
+        #   score = ((M-M_anchor)/0.5)^2 + ((R-R_anchor)/30)^2 + ((Vs30-vs30)/200)^2
+        if "esm_event_id" in df.columns and cur_per_event > 0:
+            mag_col   = next((c for c in ("Mw","_mag_best","mag_value") if c in df.columns), None)
+            rjb_col   = next((c for c in ("Rjb_km","JB_distance","jb_dist","_rjb_best") if c in df.columns), None)
+            vs30_col  = next((c for c in ("Vs30","_vs30_best","vs30") if c in df.columns), None)
+            score = np.zeros(len(df), dtype=float)
+            if mag_col is not None:
+                m_arr = pd.to_numeric(df[mag_col], errors="coerce").fillna(M_anchor).to_numpy()
+                score += ((m_arr - M_anchor) / 0.5) ** 2
+            if rjb_col is not None:
+                r_arr = pd.to_numeric(df[rjb_col], errors="coerce").fillna(R_anchor).to_numpy()
+                score += ((r_arr - R_anchor) / 30.0) ** 2
+            if vs30_col is not None:
+                v_arr = pd.to_numeric(df[vs30_col], errors="coerce").fillna(vs30).to_numpy()
+                score += ((v_arr - float(vs30)) / 200.0) ** 2
+            df = df.assign(_anchor_score=score)
+            df = (df.sort_values("_anchor_score", kind="mergesort")
+                    .groupby("esm_event_id", sort=False, group_keys=False)
+                    .head(cur_per_event)
+                    .reset_index(drop=True))
+            df = df.drop(columns=["_anchor_score"], errors="ignore")
+            info["pool_after_per_event_cap"] = len(df)
+
+        # Extract log-Sa
+        ln_sa_full, valid = extract_log_sa_matrix(df, target_periods, component=component)
+        df_valid = df.iloc[valid].reset_index(drop=True)
+        ln_sa    = ln_sa_full[valid]
+
+        if df_valid.empty or ln_sa.shape[0] < n_records:
+            last_err = (
+                f"Stage {stage_idx}: need ≥{n_records} valid records, "
+                f"only {ln_sa.shape[0]} have finite spectra at all target periods."
+            )
+            continue
+
+        # Run the selector
+        selector = RecordSelector(n_trials=n_trials)
+        try:
+            result = selector.select(
+                target=target,
+                sampleBig_ln=ln_sa,
+                T_cond_idx=cond_idx,
+                n_GM=n_records,
+                is_scaled=is_scaled,
+                max_scale=cur_max_scale,
+                n_loop=n_loop,
+                seed=seed,
+                sa_cond_target_g=sa_cond_target,
+            )
+            used_filters = dict(
+                stage=stage_idx,
+                min_mag=cur_min_mag, max_mag=cur_max_mag,
+                min_distance_km=min_dist, max_distance_km=cur_max_dist,
+                min_vs30=cur_min_vs30, max_vs30=cur_max_vs30,
+                component=component,
+                max_events=max_events,
+                is_scaled=is_scaled, max_scale=cur_max_scale,
+                per_event_cap=cur_per_event,
+                n_trials=n_trials, n_loop=n_loop,
+                start_time=start_time, end_time=end_time,
+            )
+            pool_per_event_cap_used = cur_per_event
+            break
+        except Exception as e:
+            last_err = f"Stage {stage_idx} selector: {e}"
+            continue
+
+    if result is None:
+        return {
+            "success": False,
+            "error": (
+                f"All {len(LOOSEN_STAGES)} expansion stages failed. "
+                f"Last error: {last_err}. Consider supplying explicit "
+                "min_mag/max_mag/max_distance_km/min_vs30/max_vs30 to widen further."
+            ),
+            "esm_query_info": info if 'info' in locals() else {},
+            "disaggregation_anchor": {"M_anchor": M_anchor, "R_anchor": R_anchor,
+                                      "site_vs30": float(vs30)},
+        }
+
+    # ---- Output ----------------------------------------------------
+    summary = selection_summary_table(result, df_valid)
+
+    out_dir = CACHE_DIR / "record_selection"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    user_path = args.get("output_file")
+    fname = user_path or f"esm_records_{_re.sub(r'[^A-Za-z0-9]', '_', site_name or 'site')}_T{T_star:.2f}s_Tr{int(rp)}.txt"
+    out_path = (Path(user_path) if user_path else (out_dir / fname)).as_posix()
+
+    write_selection_to_textfile(
+        result, df_valid, out_path,
+        target_label=f"{site_name}  T*={T_star:.2f}s  Tr={rp:.0f} yr  CMS-conditioned",
+    )
+
+    # ---- Optionally download the actual waveforms ------------------
+    # By default we fetch each ESM zip and extract its 3-component ASCII
+    # files (NS / EW / Vertical) into a per-record subfolder, sibling to
+    # the URL list. Set download_waveforms=False to skip; set
+    # waveform_format='hdf5' (or 'mseed', 'sac') to keep the bare archive
+    # without unzip.
+    download_waveforms = bool(args.get("download_waveforms", True))
+    waveform_format    = str(args.get("waveform_format", "ascii")).lower()
+    extract_zip        = bool(args.get("extract_zip", True))
+    waveform_data_type = str(args.get("waveform_data_type", "ACC")).upper()
+    proc_type          = str(args.get("waveform_processing_type", "CV")).upper()
+    overwrite_dl       = bool(args.get("overwrite_existing", False))
+
+    download_report = []
+    waveform_dir = None
+    if download_waveforms:
+        from esm_client import download_waveform   # lazy import — keep cold start fast
+        out_path_obj  = Path(out_path)
+        waveform_dir  = (out_path_obj.parent /
+                         (args.get("waveform_dir") or out_path_obj.stem))
+        waveform_dir.mkdir(parents=True, exist_ok=True)
+
+        n_total = len(summary)
+        for i, rec in enumerate(summary):
+            rank = rec.get("rank", i + 1)
+            eid  = rec.get("esm_event_id") or rec.get("event_id") or ""
+            net  = rec.get("network") or rec.get("network_code") or ""
+            sta  = rec.get("station") or rec.get("station_code") or ""
+            if not (eid and net and sta):
+                download_report.append({"rank": rank, "success": False,
+                                        "error": "missing event/network/station"})
+                continue
+            if progress_fn:
+                try: progress_fn(i, n_total,
+                                 f"downloading waveform {rank}/{n_total} ({eid}/{net}/{sta})",
+                                 0.0, 0.0)
+                except Exception: pass
+            dl = download_waveform(
+                event_id=eid, network=net, station=sta,
+                out_dir=waveform_dir,
+                rank=int(rank),
+                data_type=waveform_data_type,
+                processing_type=proc_type,
+                fmt=waveform_format,
+                extract_zip=extract_zip and (waveform_format == "ascii"),
+                overwrite=overwrite_dl,
+            )
+            dl["rank"] = int(rank)
+            dl["esm_event_id"] = eid
+            dl["network"] = net
+            dl["station"] = sta
+            download_report.append(dl)
+        logger.info(
+            f"select_records: downloaded {sum(1 for d in download_report if d.get('success'))}"
+            f"/{n_total} waveforms to {waveform_dir}"
+        )
+
+    return {
+        "success"           : True,
+        "site"              : {
+            "name"     : site_name,
+            "latitude" : round(lat, 4),
+            "longitude": round(lon, 4),
+            "Vs30_m_s" : round(float(vs30), 1),
+            "EC8_site_class": site_class,
+            "geocode_source": loc_src,
+        },
+        "return_period_yr"  : rp,
+        "conditioning_period_s": T_star,
+        "target_Sa_Tcond_g" : round(float(sa_cond_target), 6),
+        "disaggregation"    : disagg,
+        "disaggregation_anchor": {
+            "M_anchor"  : round(M_anchor, 3),
+            "R_anchor"  : round(R_anchor, 2),
+            "site_vs30" : round(float(vs30), 1),
+            "note"      : ("Defaults are tightly anchored to disaggregation: "
+                           "M ± 0.5, R ≤ max(40km, 1.5×R̄), Vs30 ∈ [0.6,1.7]×site, "
+                           "max_scale=3.0, ⌈n/3⌉ records per event. The selector "
+                           "iteratively loosens these bounds until ≥n records "
+                           "are matchable; 'filters_used' shows the actual bounds."),
+        },
+        "filters_used"      : used_filters or {
+            "min_mag"         : min_mag, "max_mag"        : max_mag,
+            "min_distance_km" : min_dist, "max_distance_km": max_dist,
+            "min_vs30"        : min_vs30, "max_vs30"      : max_vs30,
+            "component"       : component,
+            "max_events"      : max_events,
+            "is_scaled"       : is_scaled,
+            "max_scale"       : max_scale,
+            "per_event_cap"   : pool_per_event_cap_used,
+            "n_trials"        : n_trials,
+            "n_loop"          : n_loop,
+            "start_time"      : start_time,
+            "end_time"        : end_time,
+        },
+        "esm_query_info"    : info,
+        "selection"         : result.to_dict(),
+        "selected_records"  : summary,
+        "output_file"       : out_path,
+        "waveform_download" : ({
+            "enabled"        : True,
+            "directory"      : str(waveform_dir),
+            "format"         : waveform_format,
+            "data_type"      : waveform_data_type,
+            "processing_type": proc_type,
+            "extract_zip"    : extract_zip and (waveform_format == "ascii"),
+            "n_succeeded"    : sum(1 for d in download_report if d.get("success")),
+            "n_failed"       : sum(1 for d in download_report if not d.get("success")),
+            "records"        : download_report,
+        } if download_waveforms else {"enabled": False}),
+        "data_sources"      : {
+            "ESM" : "Mascandola et al. (2026), DOI 10.13127/esm.3",
+            "ESHM20": "Danciu et al. (2024), NHESS 24:3049–3073",
+            "algorithm": "Baker & Lee (2018) / Jayaram, Lin & Baker (2011)",
+        },
+    }
+
+
 # Help / discovery tool
 
 _TOOL_CATALOGUE = {
@@ -1021,6 +1541,27 @@ _TOOL_CATALOGUE = {
         "outputs"    : ["AAL_baseline", "AAL_retrofitted", "AAL_reduction_pct", "annual_benefit"],
         "example"    : {"city": "Athens", "baseline_building": "masonry_unreinf",
                         "retrofitted_building": "RC_mid_rise"},
+    },
+    "compute_sensitivity": {
+        "group"      : "workflow",
+        "one_line"   : "Tornado-style sensitivity to source-model, GMPE, Vs30, building.",
+        "when_to_use": "Quantify which epistemic axis dominates uncertainty at this site.",
+        "key_inputs" : ["city OR lat/lon", "building_type", "axes (subset of "
+                        "source_model/gmpe/vs30/building)"],
+        "outputs"    : ["PGA/SaT/AAL per axis value", "absolute & relative ranges",
+                        "dominant_axis_ranking"],
+        "example"    : {"city": "Istanbul", "building_type": "RC_mid_rise"},
+    },
+    "select_records": {
+        "group"      : "workflow",
+        "one_line"   : "Select N ESM ground-motion records matching the CMS at T*.",
+        "when_to_use": "Bridge from CMS to nonlinear time-history analysis. Returns a "
+                        ".txt file with one ESM waveform-download URL per record.",
+        "key_inputs" : ["city OR lat/lon", "building_type (sets T*) OR T_star",
+                        "n_records", "return_period", "max_scale", "min/max_mag/distance/vs30"],
+        "outputs"    : ["selected_records (rank, event, station, scale, Mw, Rjb, Vs30, URL)",
+                        "output_file path", "matching_errors (mean & std)"],
+        "example"    : {"city": "Istanbul", "building_type": "RC_mid_rise", "n_records": 11},
     },
 }
 

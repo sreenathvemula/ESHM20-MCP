@@ -1,0 +1,19 @@
+{
+  "_comment": "Copy this block into %APPDATA%\\Claude\\claude_desktop_config.json (Windows) or ~/Library/Application Support/Claude/claude_desktop_config.json (macOS). Adjust the conda executable path, the environment path, and the server path to your machine. Restart Claude Desktop after saving.",
+  "mcpServers": {
+    "ESHM20": {
+      "command": "<path-to-conda>/Scripts/conda.exe",
+      "args": [
+        "run",
+        "-p",
+        "<path-to-conda-env-with-openquake>",
+        "--no-capture-output",
+        "python",
+        "<path-to-this-repo>/server.py"
+      ],
+      "env": {
+        "PYTHONIOENCODING": "utf-8"
+      }
+    }
+  }
+}

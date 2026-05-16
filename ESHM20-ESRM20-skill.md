@@ -32,7 +32,7 @@ This skill enables you to query the **2020 European Seismic Hazard Model (ESHM20
 
 ---
 
-## The 18 Tools — What to Ask
+## The 20 Tools — What to Ask
 
 ### Setup & Discovery
 
@@ -129,6 +129,16 @@ One call → two risk workflows (baseline + retrofitted) → AAL reduction (%), 
 > "Scenario assessment for M7.0, 50 km, Vs30=400, active shallow crust."  
 No source model needed. Returns median ±1σ SA/SD spectra + damage state probabilities at median and ±1σ ground motion levels. Completes in <2 s.
 
+**`select_records`** *(time-history selection)*  
+> "Give me 7 ground-motion records matching the CMS for Vienna at T*=1.0s, 475 yr."  
+> "Select records for a high-rise RC building in Istanbul; broaden filters if needed."  
+One call → CMS (Eqs. 2–3) + disaggregation centroid → ESM (Mascandola et al. 2026) candidate pool filtered on magnitude, Joyner–Boore distance, and Vs30 → Baker & Lee (2018) / Jayaram et al. (2011) optimisation against the conditional mean and conditional covariance. Returns the selected suite (event IDs, M, R, Vs30, scale factor), the spectral-shape error norm (ε), the loosening stage reached, and the candidate-pool counts. Automatically loosens filters in up to three stages; reports a transparent failure if no seven-record suite is achievable, so the user can re-call with broadened ranges.
+
+**`compute_sensitivity`** *(epistemic-axis sweep)*  
+> "How sensitive is the AAL in Oslo to the Vs30 assumption?"  
+> "Four-axis sensitivity for an RC mid-rise in Bucharest at 475 yr."  
+Sweeps up to four epistemic axes — site Vs30 (0.5× / 1.0× / 1.5× baseline), building taxonomy alias bracket, source-model branch counts, and ground-motion-model option — around a baseline configuration. Returns the relative range of PGA, SA(T*), and AAL on each axis, together with the dominant axis identification. Use this to inform whether long-tail uncertainty matters at a given site before committing to a full logic-tree run.
+
 ---
 
 ## Building Type Aliases
@@ -213,6 +223,18 @@ You can also pass a full GEM v3.1 taxonomy string directly as `buildingtype`.
    → Done in <2 s
 ```
 
+### Time-history selection
+```
+1. select_records(city, buildingtype, returnperiod, nrecords=7)
+   → CMS + disaggregation + ESM filter + Baker–Lee optimisation in one call
+```
+
+### Epistemic-axis sweep
+```
+1. compute_sensitivity(city, buildingtype, returnperiod, axes=["vs30","building"])
+   → Relative range of PGA, SA(T*), AAL on each axis + dominant axis
+```
+
 ---
 
 ## Outputs — What You Get Back
@@ -287,4 +309,14 @@ Every tool returns a JSON object. Key fields:
 | GMPE — craton | ESHM20Craton |
 | Vs30 | USGS Global Vs30 Mosaic (Heath et al. 2020) |
 | CMS correlation | Baker–Jayaram (2008) inter-period correlation model |
+| Record-selection candidates | Engineering Strong-Motion database, Mascandola et al. (2026) |
+| Record-selection algorithm | Baker & Lee (2018); Jayaram, Lin & Baker (2011) |
 | Computation engine | OpenQuake hazardlib (`calc_hazard_curves`) |
+
+---
+
+## How to Cite
+
+If you use this skill or the underlying server in academic work, please cite:
+
+> Vemula, S., Gatti, F., & Jehel, P. (2026). *Agentic Probabilistic Seismic Hazard and Risk Analysis.* (Manuscript under review.)

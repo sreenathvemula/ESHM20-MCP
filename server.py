@@ -95,6 +95,7 @@ try:
         tool_evaluate_retrofit, tool_compute_scenario,
         tool_cache_stats, tool_session_store_clear,
         tool_help, tool_get_city_exposure,
+        tool_compute_sensitivity, tool_select_records,
     )
     logger.info("All tools loaded")
 except ImportError as _e:
@@ -138,6 +139,8 @@ TOOLS = {
     "cache_stats"          : tool_cache_stats,
     "session_store_clear"  : tool_session_store_clear,
     "get_city_exposure"    : tool_get_city_exposure,
+    "compute_sensitivity"  : tool_compute_sensitivity,
+    "select_records"       : tool_select_records,
     "help"                 : tool_help,
 }
 
@@ -148,7 +151,10 @@ _SITE_PROPS = {
     "latitude"     : {"type": "number",  "description": "Override latitude (decimal degrees)"},
     "longitude"    : {"type": "number",  "description": "Override longitude (decimal degrees)"},
     "return_period": {"type": "number",  "description": "Return period in years (default 475)"},
-    "site_vs30"    : {"type": "number",  "description": "Surface site Vs30 in m/s."},
+    "site_vs30"    : {"type": "number",
+                      "description": ("Surface site Vs30 in m/s. If provided, overrides "
+                                      "the USGS Vs30 lookup — use this when an engineering "
+                                      "study requires a specific site class (e.g. 760 for EC8 B).")},
     "mode"         : {"type": "string",  "enum": ["fast"],
                       "default": "fast",
                       "description": (
@@ -269,6 +275,99 @@ TOOL_SCHEMAS = [
          "radius_km" : {"type": "number"},
          "occ_types" : {"type": "string"},
          **_BUILDING_PROP}}},
+    {"name": "compute_sensitivity",
+     "description": (
+         "Tornado-style sensitivity analysis: sweeps (n_asm, n_fsm), gmpe_mode, "
+         "Vs30, and building taxonomy around a baseline and returns the relative "
+         "range of PGA, Sa(T*) and AAL. Ranks axes by dominance. Useful for "
+         "communicating epistemic uncertainty to engineering decision makers."),
+     "inputSchema": {"type": "object", "properties": {
+         **_SITE_PROPS, **_BUILDING_PROP, **_REPL_COST_PROP,
+         "axes"                  : {"type": "string",
+                                    "description": ("Comma-separated subset of "
+                                                    "'source_model,gmpe,vs30,building'. "
+                                                    "Default: all four.")},
+         "include_aal"           : {"type": "boolean",
+                                    "description": "Also vary AAL (default true)"},
+         "asm_fsm_grid"          : {"type": "string",
+                                    "description": ("Semicolon-separated list of n_asm,n_fsm pairs. "
+                                                    "Example: '1,1;3,2;5,3'. Overrides default.")},
+         "gmpe_modes"            : {"type": "string",
+                                    "description": "Comma-separated gmpe_mode values, e.g. '1,3'."},
+         "vs30_factors"          : {"type": "string",
+                                    "description": "Comma-separated multipliers on USGS Vs30, e.g. '0.5,1.0,1.5'."},
+         "taxonomy_alternatives" : {"type": "string",
+                                    "description": "Comma-separated GEM aliases to compare against baseline."}}}},
+    {"name": "select_records",
+     "description": (
+         "Ground-motion record selection from the Engineering Strong-Motion (ESM) "
+         "database matching the Conditional Mean Spectrum at the site's "
+         "conditioning period T*. Implements Baker & Lee (2018) / Jayaram, Lin & "
+         "Baker (2011). Writes a .txt file with ESM waveform-download URLs."),
+     "inputSchema": {"type": "object", "properties": {
+         **_SITE_PROPS, **_BUILDING_PROP,
+         "n_records"      : {"type": "integer",
+                             "description": "Number of records to select (default 11)"},
+         "T_star"         : {"type": "number",
+                             "description": "Conditioning period (s). Overrides building's T*"},
+         "is_scaled"      : {"type": "boolean",
+                             "description": "Allow record scaling (default true)"},
+         "max_scale"      : {"type": "number",
+                             "description": "Maximum scale factor (default 4.0)"},
+         "min_mag"        : {"type": "number"},
+         "max_mag"        : {"type": "number"},
+         "min_distance_km": {"type": "number"},
+         "max_distance_km": {"type": "number"},
+         "min_vs30"       : {"type": "number"},
+         "max_vs30"       : {"type": "number"},
+         "component"      : {"type": "string",
+                             "enum": ["rotd50", "rotd100", "u", "v", "w"],
+                             "description": "Horizontal component definition (default rotd50)"},
+         "max_events"     : {"type": "integer",
+                             "description": "ESM event-search cap (default 200)"},
+         "max_records_pool": {"type": "integer",
+                              "description": "Candidate-record cap (default 5000)"},
+         "max_records_per_event": {"type": "integer",
+                              "description": ("Diversity cap: maximum records per ESM event "
+                                              "kept in the candidate pool, ranked by closeness "
+                                              "to disaggregation (M, R, Vs30). Default ⌈n/3⌉.")},
+         "n_trials"       : {"type": "integer",
+                             "description": "Monte-Carlo simulation trials (default 20)"},
+         "n_loop"         : {"type": "integer",
+                             "description": "Greedy optimisation passes (default 2)"},
+         "seed"           : {"type": "integer",
+                             "description": "RNG seed; 0 = random (default 0)"},
+         "output_file"    : {"type": "string",
+                             "description": "Path to URL list output (.txt)"},
+         "download_waveforms": {"type": "boolean",
+                             "description": ("Also download the actual ESM waveforms "
+                                             "(default true). Files are saved as a zip "
+                                             "per record alongside the URL list.")},
+         "waveform_format": {"type": "string",
+                             "enum": ["ascii", "hdf5", "mseed", "sac"],
+                             "description": ("ESM eventdata format (default 'ascii'). "
+                                             "'ascii' returns a zip with one text file "
+                                             "per component (NS/EW/V) plus XML metadata.")},
+         "extract_zip"    : {"type": "boolean",
+                             "description": ("If true (default) and waveform_format='ascii', "
+                                             "unzip each archive into a per-record folder so "
+                                             "the 3-component text files are directly usable.")},
+         "waveform_data_type": {"type": "string",
+                             "enum": ["ACC", "VEL", "DIS", "SA", "SD"],
+                             "description": "ESM data-type (default 'ACC' = acceleration)."},
+         "waveform_processing_type": {"type": "string",
+                             "enum": ["CV", "MP", "AP"],
+                             "description": ("ESM processing-type. 'CV' = causal V1 (default), "
+                                             "'MP' = manual V2, 'AP' = automatic.")},
+         "waveform_dir"   : {"type": "string",
+                             "description": ("Subfolder name under output_file's directory "
+                                             "where waveforms are saved. Defaults to the "
+                                             "URL-list filename stem.")},
+         "overwrite_existing": {"type": "boolean",
+                             "description": ("If true, re-download even if a file already "
+                                             "exists. Default false (resume-friendly).")},
+         "start_time"     : {"type": "string"},
+         "end_time"       : {"type": "string"}}}},
     {"name": "help",
      "description": "Discovery tool. topic='' for overview; topic='<toolname>' for detail.",
      "inputSchema": {"type": "object", "properties": {

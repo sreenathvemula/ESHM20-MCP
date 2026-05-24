@@ -812,6 +812,38 @@ def _log_sources_diag(by_trt: dict, n_used: int, n_total: int,
         )
 
 
+def _log_gmpe_lt(gmpe_lt: dict, region: str, user_lt: dict | None = None) -> None:
+    """Print the full GMPE logic tree for a region.
+
+    Shows every TRT and every branch (model + weight) so the user can see
+    exactly which ground-motion model is applied to each source type at
+    their site, and which TRTs they can override with a custom GMM.
+
+    A flag '*' is appended to TRTs that have been replaced by a user-
+    supplied GMM in this call.
+    """
+    overridden = set(user_lt or {})
+    logger.info(f"[GMPE LT] Region={region!r}  TRTs={len(gmpe_lt)}")
+    for trt in sorted(gmpe_lt):
+        branches = gmpe_lt[trt]
+        tag = " *" if trt in overridden else ""
+        logger.info(f"  TRT={trt!r:<32}{tag}  n_branches={len(branches)}")
+        for gsim_str, w in branches:
+            short = gsim_str.split("[", 1)[0] if "[" in gsim_str else gsim_str
+            logger.info(f"      w={w:.4f}  {short}")
+    if overridden:
+        logger.info(
+            f"[GMPE LT] User override active for TRTs: {sorted(overridden)} "
+            "(starred above). Other TRTs use ESHM20 defaults."
+        )
+    else:
+        logger.info(
+            "[GMPE LT] No user override. Pass gmpe_override={'TRT': "
+            "[{'model': 'OQClass', 'weight': w}, ...]} or a UserGMM object to "
+            "replace one or more TRTs. See `list_gmpes` and `help` tools."
+        )
+
+
 # Gauss-Hermite top-3 weights (middle three of [0.01126, 0.22208, 0.53332,
 # 0.22208, 0.01126]) renormalised to sum to 1.0.
 _GH3_WEIGHTS_RAW = (0.22208, 0.53332, 0.22208)
@@ -1350,7 +1382,8 @@ def compute_cms(site_lat, site_lon, vs30, T_star, return_period,
 
 # ── Public entry point ────────────────────────────────────────────────────────
 def run_fast(site_lat, site_lon, vs30=VS30_BEDROCK, imts=("PGA",),
-             progress_fn=None, n_asm=None, n_fsm=None, gmpe_mode=None):
+             progress_fn=None, n_asm=None, n_fsm=None, gmpe_mode=None,
+             gmpe_override=None):
     """Low-latency PSHA — top LT branches + central GMPE per TRT.
 
     Loads the top-n_asm (default FAST_N_ASM=3) ASM and top-n_fsm (default
@@ -1369,6 +1402,11 @@ def run_fast(site_lat, site_lon, vs30=VS30_BEDROCK, imts=("PGA",),
         Override FAST_N_ASM / FAST_N_FSM for this call only.
     gmpe_mode : str | None
         Override FAST_GMPE_MODE for this call only ("1" or "3").
+    gmpe_override : dict | str | Path | None
+        User-supplied GMPE logic tree that replaces the ESHM20 default.
+        Accepts a dict {trt: [(gsim_str, weight), ...]}, a path to an
+        OpenQuake GMPE-logic-tree XML, or the XML content as a string.
+        Validated and renormalised via :mod:`user_gmpe` before use.
     progress_fn : callable | None
         progress_fn(done, total, label, elapsed_s, eta_s) called after each step.
 
@@ -1381,6 +1419,24 @@ def run_fast(site_lat, site_lon, vs30=VS30_BEDROCK, imts=("PGA",),
         raise ValueError(f"No valid IMs in: {imts}")
 
     _sp      = get_site_params(site_lat, site_lon)
+    # Defaults for non-ESHM20-native site fields required by alternative
+    # GMMs.
+    #
+    # ManeaEtAl2021 (Vrancea intermediate-depth) requires:
+    #   * f0  — fundamental frequency of site resonance. The paper sets
+    #     fref = 15 Hz as the rock reference where no H/V peak is
+    #     observed (Manea, Cioflan & Danciu 2021, Earthquake Spectra,
+    #     line 291). Setting f0 = 15 Hz makes the site-amplification term
+    #     log(f0/15) = 0, i.e. no resonance amplification — the correct
+    #     default when no site-specific H/V measurement is available.
+    #   * backarc — three-valued integer in OQ's implementation:
+    #     0 = fore-arc (outside the Carpathian arc, e.g. Bucharest,
+    #         Chisinau — south and east of the mountains),
+    #     1 = back-arc (Transylvania, inside the arc),
+    #     2 = along-arc (the arc itself).
+    #     The cities for which the Vrancea source is the dominant
+    #     hazard contributor (Bucharest, Chisinau) sit in the fore-arc,
+    #     so 0 is the right default at the European reference panel.
     site_col = SiteCollection([Site(
         location     = Point(site_lon, site_lat),
         vs30         = float(vs30),
@@ -1388,6 +1444,8 @@ def run_fast(site_lat, site_lon, vs30=VS30_BEDROCK, imts=("PGA",),
         z1pt0        = _sp.z1pt0,
         z2pt5        = _sp.z2pt5,
         region       = _sp.region,
+        f0           = 15.0,
+        backarc      = 0,
     )])
 
     region_cfg = get_region_config(site_lat, site_lon)
@@ -1395,7 +1453,24 @@ def run_fast(site_lat, site_lon, vs30=VS30_BEDROCK, imts=("PGA",),
         f"Region: {region_cfg['REGION']}  lat={site_lat}  lon={site_lon}  "
         f"n_asm={n_asm}  n_fsm={n_fsm}  gmpe_mode={gmpe_mode or FAST_GMPE_MODE}"
     )
-    gmpe_lt = get_gmpe_lt(region_cfg)
+    if gmpe_override is not None:
+        from user_gmpe import load_user_gmpe_lt, validate_user_gmpe_lt
+        user_lt = validate_user_gmpe_lt(load_user_gmpe_lt(gmpe_override))
+        # Merge: TRTs in the user override REPLACE the ESHM20 default for
+        # those TRTs only; TRTs absent from the override keep their
+        # ESHM20 default branches. This lets a user supply (e.g.) just a
+        # shallow-crustal GMM without unintentionally overriding
+        # Craton / Subduction / Non-Subduction Deep / Volcanic.
+        default_lt = get_gmpe_lt(region_cfg)
+        gmpe_lt = {**default_lt, **user_lt}
+        logger.info(
+            f"Merged USER-supplied GMPE LT (overrides {list(user_lt)}) onto "
+            f"ESHM20 default (kept {[k for k in default_lt if k not in user_lt]})"
+        )
+        _log_gmpe_lt(gmpe_lt, region_cfg["REGION"], user_lt=user_lt)
+    else:
+        gmpe_lt = get_gmpe_lt(region_cfg)
+        _log_gmpe_lt(gmpe_lt, region_cfg["REGION"])
     t_start = time.monotonic()
     acc     = {imt: np.zeros(len(imtls[imt])) for imt in imtls}
 

@@ -79,7 +79,7 @@ def _find_val_json() -> Path | None:
 
 
 OUTPUT_DIR = _resolve_output_dir()
-DPI = 360
+DPI = 600
 
 #  Natural Earth download helper 
 NE_BASE = "https://naciscdn.org/naturalearth/110m"
@@ -375,8 +375,8 @@ def make_tool_inventory_flow() -> Path:
 # MAE values are read live from the validation JSON produced by
 # psa_validation.py, located at  ESHM20/Validation/psa_val_fast_nasm3_nfsm2_gmpe1*.json
 # (one directory level above this script's ESHM20/Figures/ folder).
-def make_mae_validation() -> Path:
-    out = OUTPUT_DIR / "figure_s2_mae_validation_maps.png"
+def make_mae_validation(out_name: str = "figure_s2_mae_validation_maps.png") -> Path:
+    out = OUTPUT_DIR / out_name
 
     #  Load JSON 
     p = _find_val_json()
@@ -408,7 +408,7 @@ def make_mae_validation() -> Path:
     ocean_shp     = _ensure_ne_layer("ocean")
     lakes_shp     = _ensure_ne_layer("lakes")
 
-    BBOX = (-28, 32, 47, 73)   # minx, miny, maxx, maxy
+    BBOX = (-25, 34, 45, 72)   # minx, miny, maxx, maxy — slightly tightened
     world = gpd.read_file(countries_shp).cx[BBOX[0]:BBOX[2], BBOX[1]:BBOX[3]]
     ocean = gpd.read_file(ocean_shp    ).cx[BBOX[0]:BBOX[2], BBOX[1]:BBOX[3]]
     lakes = gpd.read_file(lakes_shp    ).cx[BBOX[0]:BBOX[2], BBOX[1]:BBOX[3]]
@@ -421,10 +421,25 @@ def make_mae_validation() -> Path:
         "Dublin":    (-0.9, +0.9),
     }
 
-    fig, axes = plt.subplots(1, 2, figsize=(16.0, 9.2), dpi=DPI,
-                             facecolor=COLORS["background"])
-    fig.subplots_adjust(left=0.01, right=0.99, top=0.89,
-                        bottom=0.18, wspace=0.04)
+    # Two side-by-side Europe panels with the same modest gap that
+    # plt.subplots produces by default for the recsel CMS-overlay figure.
+    # Panel aspect = data BBOX aspect so each map fills its axes; the
+    # gap between panels is figure background (no ocean-band trick).
+    OCEAN = "#C8DCE8"
+    PANEL_W_IN   = 7.2
+    PANEL_H_IN   = PANEL_W_IN / 1.84
+    BOTTOM_STRIP = 1.90
+    TOP_STRIP    = 0.70
+    FIG_W = 2 * PANEL_W_IN
+    FIG_H = PANEL_H_IN + BOTTOM_STRIP + TOP_STRIP
+    fig, axes = plt.subplots(
+        1, 2, figsize=(FIG_W, FIG_H), dpi=DPI,
+        facecolor=COLORS["background"],
+        gridspec_kw={"wspace": 0.05},
+    )
+    fig.subplots_adjust(left=0.02, right=0.98,
+                        top=1 - TOP_STRIP / FIG_H,
+                        bottom=BOTTOM_STRIP / FIG_H)
 
     PANELS = [
         ("475-year return period",  "m475"),
@@ -432,15 +447,19 @@ def make_mae_validation() -> Path:
     ]
 
     for ax, (panel_title, attr) in zip(axes, PANELS):
-        ax.set_facecolor(COLORS["background"])
+        ax.set_facecolor(OCEAN)
         ax.set_xlim(BBOX[0], BBOX[2])
         ax.set_ylim(BBOX[1], BBOX[3])
-        ax.set_aspect("equal")
+        ax.set_aspect("auto")           # fill the panel completely
 
-        ocean.plot(ax=ax, color="#C8DCE8", alpha=0.60, zorder=0)
+        # aspect=None prevents geopandas from resetting ax.set_aspect
+        # back to 'equal'. Without this, maps occupy only part of the
+        # panel and a huge band of figure background appears between
+        # the two return-period panels.
+        ocean.plot(ax=ax, color=OCEAN, alpha=0.60, zorder=0, aspect=None)
         world.plot(ax=ax, color="#EFEBE0", edgecolor="#B8B4A4",
-                   linewidth=0.45, linestyle="--", zorder=1)
-        lakes.plot(ax=ax, color="#C8DCE8", alpha=0.65, zorder=2)
+                   linewidth=0.45, linestyle="--", zorder=1, aspect=None)
+        lakes.plot(ax=ax, color="#C8DCE8", alpha=0.65, zorder=2, aspect=None)
 
         # Lightweight grid
         for xg in range(-20, 46, 10):
@@ -483,8 +502,10 @@ def make_mae_validation() -> Path:
         ax.set_title(panel_title, fontsize=10.5, weight="bold",
                      color=COLORS["text"], pad=6)
 
-    # Shared colorbar
-    cbar_ax = fig.add_axes([0.12, 0.075, 0.76, 0.022])
+    # Shared colorbar — top portion of the bottom strip
+    cbar_y    = 0.62 * BOTTOM_STRIP / FIG_H
+    cbar_h    = 0.10 * BOTTOM_STRIP / FIG_H
+    cbar_ax = fig.add_axes([0.16, cbar_y, 0.68, cbar_h])
     sm = ScalarMappable(cmap=MAE_CMAP, norm=norm)
     sm.set_array([])
     cbar = fig.colorbar(sm, cax=cbar_ax, orientation="horizontal", extend="max")
@@ -506,18 +527,314 @@ def make_mae_validation() -> Path:
         plt.Line2D([0], [0], marker="o", ls="", ms=9, mfc="none",
                    mec="#1A1A1A", mew=1.5, label="Notable Outliers"),
     ]
+    legend_y = 0.07 * BOTTOM_STRIP / FIG_H
     fig.legend(handles=hl, loc="lower center", ncol=5,
-               bbox_to_anchor=(0.50, 0.105),
-               fontsize=8.5, framealpha=0.0,
-               handlelength=1.4, handleheight=1.0, handletextpad=0.5,
-               columnspacing=1.2)
+               bbox_to_anchor=(0.50, legend_y),
+               fontsize=9.0, framealpha=0.0,
+               handlelength=1.5, handleheight=1.0, handletextpad=0.5,
+               columnspacing=2.0)
 
     fig.suptitle(
-        "PSHA validation against SHARE reference spectra · "
-        f"{n} European cities",
-        fontsize=12.5, weight="bold", color=COLORS["text"], y=0.965,
+        "PSHA validation against SHARE reference spectra",
+        fontsize=13, weight="bold", color=COLORS["text"],
+        y=1 - 0.35 * TOP_STRIP / FIG_H,
     )
 
+    fig.savefig(out, dpi=DPI, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  Saved: {out}")
+    return out
+
+
+# --------------------------------------------------------------------
+# PGA-value map across the 73-city validation panel.
+# Same layout as the MAE map (Fig 3) but markers are coloured by the
+# absolute peak ground acceleration extracted from the validation JSON.
+# Useful to demonstrate that "high MAE at cratonic sites" coincides with
+# essentially zero absolute hazard, and to contrast with the genuinely
+# high-hazard Mediterranean/Vrancea cities.
+# --------------------------------------------------------------------
+PGA_CMAP = LinearSegmentedColormap.from_list("pga_cmap", [
+    (0.00, "#F1F4F7"),   # near-zero hazard (cratonic)
+    (0.05, "#C8E2D6"),
+    (0.15, "#6FB494"),
+    (0.30, "#D9C24A"),
+    (0.55, "#D87633"),
+    (1.00, "#9E2F2E"),   # very high hazard
+], N=256)
+
+
+def make_pga_map(out_name: str = "fig_pga_map.png",
+                 vmin: float = 0.0, vmax: float = 0.6) -> Path:
+    """Two-panel European map showing the actual PGA (g) at 475-yr and
+    2475-yr return periods at the validation cities, colour-coded by
+    absolute hazard level. Markers above vmax sit at the top of the
+    colour scale (extend='max')."""
+    out = OUTPUT_DIR / out_name
+
+    p = _find_val_json()
+    if p is None:
+        print(f"  WARNING: No validation JSON found – skipping {out_name}.", file=sys.stderr)
+        return out
+    raw = json.loads(p.read_text(encoding="utf-8"))
+
+    rows: list[tuple[str, float, float, float, float]] = []
+    for item in raw["results"]:
+        city = item["city"]
+        lon  = float(item.get("lon", 0))
+        lat  = float(item.get("lat", 0))
+        pga475  = float(item["rp"]["475"]["spectrum"]["0"])
+        pga2475 = float(item["rp"]["2475"]["spectrum"]["0"])
+        rows.append((city, lon, lat, pga475, pga2475))
+    n = len(rows)
+    print(f"  Loaded PGA values for {n} cities.")
+
+    countries_shp = _ensure_ne_layer("countries")
+    ocean_shp     = _ensure_ne_layer("ocean")
+    lakes_shp     = _ensure_ne_layer("lakes")
+
+    BBOX = (-25, 34, 45, 72)
+    world = gpd.read_file(countries_shp).cx[BBOX[0]:BBOX[2], BBOX[1]:BBOX[3]]
+    ocean = gpd.read_file(ocean_shp    ).cx[BBOX[0]:BBOX[2], BBOX[1]:BBOX[3]]
+    lakes = gpd.read_file(lakes_shp    ).cx[BBOX[0]:BBOX[2], BBOX[1]:BBOX[3]]
+
+    PANEL_W_IN   = 7.2
+    PANEL_H_IN   = PANEL_W_IN / 1.84
+    BOTTOM_STRIP = 1.40
+    TOP_STRIP    = 0.22   # title removed (caption in manuscript), tighten margin
+    FIG_W = 2 * PANEL_W_IN
+    FIG_H = PANEL_H_IN + BOTTOM_STRIP + TOP_STRIP
+
+    fig, axes = plt.subplots(
+        1, 2, figsize=(FIG_W, FIG_H), dpi=DPI,
+        facecolor=COLORS["background"],
+        gridspec_kw={"wspace": 0.05},
+    )
+    fig.subplots_adjust(left=0.02, right=0.98,
+                        top=1 - TOP_STRIP / FIG_H,
+                        bottom=BOTTOM_STRIP / FIG_H)
+
+    norm = Normalize(vmin=vmin, vmax=vmax)
+    LABEL_OFFSETS = {
+        "Bucharest": (+0.7, -1.1), "Chisinau":  (+0.7, +0.9),
+        "Istanbul":  (+0.8, +0.5), "Athens":    (+0.7, -0.9),
+        "Naples":    (+0.7, -0.9), "Reykjavik": (+0.8, +0.6),
+    }
+    LABEL_CITIES = set(LABEL_OFFSETS)
+
+    OCEAN = "#C8DCE8"
+    PANELS = [
+        ("475-year return period",  3),
+        ("2475-year return period", 4),
+    ]
+    for ax, (title, idx) in zip(axes, PANELS):
+        ax.set_facecolor(OCEAN)
+        ax.set_xlim(BBOX[0], BBOX[2])
+        ax.set_ylim(BBOX[1], BBOX[3])
+        ax.set_aspect("auto")
+
+        # Pass aspect=None so geopandas does NOT reset ax.set_aspect to
+        # 'equal' (its default). Without this, the maps render at
+        # geographic aspect inside a wider panel, producing big empty
+        # bands of figure background between the two return-period
+        # panels.
+        ocean.plot(ax=ax, color=OCEAN, alpha=0.60, zorder=0, aspect=None)
+        world.plot(ax=ax, color="#EFEBE0", edgecolor="#B8B4A4",
+                   linewidth=0.45, linestyle="--", zorder=1, aspect=None)
+        lakes.plot(ax=ax, color=OCEAN, alpha=0.65, zorder=2, aspect=None)
+
+        for xg in range(-20, 46, 10):
+            ax.axvline(xg, color="#CCCCCC", lw=0.3, ls="--", alpha=0.5, zorder=3)
+            ax.text(xg, BBOX[1]+0.4, f"{xg}°", fontsize=5.5,
+                    color=COLORS["muted"], ha="center", va="bottom", zorder=3)
+        for yg in range(35, 73, 5):
+            ax.axhline(yg, color="#CCCCCC", lw=0.3, ls="--", alpha=0.5, zorder=3)
+            ax.text(BBOX[0]+0.5, yg, f"{yg}°", fontsize=5.5,
+                    color=COLORS["muted"], ha="left", va="center", zorder=3)
+
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        ax.tick_params(left=False, bottom=False,
+                       labelleft=False, labelbottom=False)
+
+        for city, lon, lat, p475, p2475 in rows:
+            val = p475 if idx == 3 else p2475
+            color = PGA_CMAP(norm(val))
+            ax.scatter(lon, lat, s=42, color=color,
+                       edgecolor="#333333", linewidth=0.4,
+                       zorder=8, alpha=0.95)
+            if city in LABEL_CITIES:
+                dx, dy = LABEL_OFFSETS[city]
+                t = ax.text(lon+dx, lat+dy, f"{city}: {val:.2f}g",
+                            fontsize=6.6, weight="bold", color="#1A1A1A",
+                            ha="left" if dx > 0 else "right", va="bottom",
+                            zorder=9)
+                t.set_path_effects([pe.withStroke(linewidth=2.0, foreground="white")])
+
+        ax.set_title(title, fontsize=10.5, weight="bold",
+                     color=COLORS["text"], pad=6)
+
+    # Shared horizontal colorbar at the bottom
+    cbar_ax = fig.add_axes([0.16, 0.60 * BOTTOM_STRIP / FIG_H, 0.68,
+                            0.10 * BOTTOM_STRIP / FIG_H])
+    sm = ScalarMappable(cmap=PGA_CMAP, norm=norm)
+    sm.set_array([])
+    cbar = fig.colorbar(sm, cax=cbar_ax, orientation="horizontal", extend="max")
+    cbar.set_label("Peak ground acceleration on rock-equivalent reference (g)",
+                   fontsize=10, color=COLORS["text"], labelpad=5)
+    cbar.ax.tick_params(labelsize=8.5, length=4)
+    cbar.set_ticks([0.0, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50, 0.60])
+
+    # Categorical legend below colorbar
+    legend_handles = [
+        mpatches.Patch(fc=PGA_CMAP(norm(0.01)), ec="#44444466", lw=0.5,
+                       label="< 0.05  negligible hazard"),
+        mpatches.Patch(fc=PGA_CMAP(norm(0.10)), ec="#44444466", lw=0.5,
+                       label="0.05–0.15  low"),
+        mpatches.Patch(fc=PGA_CMAP(norm(0.22)), ec="#44444466", lw=0.5,
+                       label="0.15–0.30  moderate"),
+        mpatches.Patch(fc=PGA_CMAP(norm(0.42)), ec="#44444466", lw=0.5,
+                       label="0.30–0.55  high"),
+        mpatches.Patch(fc=PGA_CMAP(norm(0.75)), ec="#44444466", lw=0.5,
+                       label="> 0.55  very high"),
+    ]
+    fig.legend(handles=legend_handles, loc="lower center", ncol=5,
+               bbox_to_anchor=(0.50, 0.08 * BOTTOM_STRIP / FIG_H),
+               fontsize=9.0, framealpha=0.0,
+               handlelength=1.5, handleheight=1.0, handletextpad=0.5,
+               columnspacing=1.8)
+
+    # Header removed — figure caption in the manuscript carries the description.
+    fig.savefig(out, dpi=DPI, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  Saved: {out}")
+    return out
+
+
+def make_sbr_pga_map(json_path: str | Path,
+                     out_name: str = "fig_sbr_pga_map.png",
+                     vmin: float = 0.0, vmax: float = 0.6,
+                     title: str = ("Peak ground acceleration under "
+                                   "Sreenath et al. (2023) [shallow] + "
+                                   "Manea et al. (2022) [Vrancea] substitution")) -> Path:
+    """Two-panel European map of SBR-PSHA PGA at 475 and 2475 yr.
+
+    Reads the JSON produced by SBR/sbr_psha_73cities.py. Each entry has
+    rp.475.PGA and rp.2475.PGA already in g, on the VS30_BEDROCK rock-
+    equivalent reference. Layout matches make_pga_map() exactly.
+    """
+    out = OUTPUT_DIR / out_name
+    raw = json.loads(Path(json_path).read_text(encoding="utf-8"))
+    rows: list[tuple[str, float, float, float, float]] = []
+    for item in raw["results"]:
+        if "error" in item or "rp" not in item:
+            continue
+        pga475  = item["rp"]["475"].get("PGA")
+        pga2475 = item["rp"]["2475"].get("PGA")
+        if pga475 is None or pga2475 is None:
+            continue
+        rows.append((item["city"], float(item["lon"]), float(item["lat"]),
+                     float(pga475), float(pga2475)))
+    n = len(rows)
+    print(f"  Loaded SBR PGA for {n} cities from {json_path}")
+
+    countries_shp = _ensure_ne_layer("countries")
+    ocean_shp     = _ensure_ne_layer("ocean")
+    lakes_shp     = _ensure_ne_layer("lakes")
+    BBOX = (-25, 34, 45, 72)
+    world = gpd.read_file(countries_shp).cx[BBOX[0]:BBOX[2], BBOX[1]:BBOX[3]]
+    ocean = gpd.read_file(ocean_shp    ).cx[BBOX[0]:BBOX[2], BBOX[1]:BBOX[3]]
+    lakes = gpd.read_file(lakes_shp    ).cx[BBOX[0]:BBOX[2], BBOX[1]:BBOX[3]]
+
+    PANEL_W_IN   = 7.2
+    PANEL_H_IN   = PANEL_W_IN / 1.84
+    BOTTOM_STRIP = 1.40
+    TOP_STRIP    = 0.22   # title removed (caption in manuscript), tighten margin
+    FIG_W = 2 * PANEL_W_IN
+    FIG_H = PANEL_H_IN + BOTTOM_STRIP + TOP_STRIP
+
+    fig, axes = plt.subplots(
+        1, 2, figsize=(FIG_W, FIG_H), dpi=DPI,
+        facecolor=COLORS["background"],
+        gridspec_kw={"wspace": 0.05},
+    )
+    fig.subplots_adjust(left=0.02, right=0.98,
+                        top=1 - TOP_STRIP / FIG_H,
+                        bottom=BOTTOM_STRIP / FIG_H)
+
+    norm = Normalize(vmin=vmin, vmax=vmax)
+    OCEAN = "#C8DCE8"
+    LABEL_OFFSETS = {
+        "Bucharest": (+0.7, -1.1), "Chisinau":  (+0.7, +0.9),
+        "Istanbul":  (+0.8, +0.5), "Athens":    (+0.7, -0.9),
+        "Naples":    (+0.7, -0.9), "Reykjavik": (+0.8, +0.6),
+    }
+    LABEL_CITIES = set(LABEL_OFFSETS)
+
+    for ax, (panel_title, idx) in zip(axes, [("475-year return period", 3),
+                                              ("2475-year return period", 4)]):
+        ax.set_facecolor(OCEAN)
+        ax.set_xlim(BBOX[0], BBOX[2])
+        ax.set_ylim(BBOX[1], BBOX[3])
+        ax.set_aspect("auto")
+        # Pass aspect=None so geopandas does NOT reset ax.set_aspect to
+        # 'equal' (its default). Without this, the maps render at
+        # geographic aspect inside a wider panel, producing big empty
+        # bands of figure background between the two return-period
+        # panels.
+        ocean.plot(ax=ax, color=OCEAN, alpha=0.60, zorder=0, aspect=None)
+        world.plot(ax=ax, color="#EFEBE0", edgecolor="#B8B4A4",
+                   linewidth=0.45, linestyle="--", zorder=1, aspect=None)
+        lakes.plot(ax=ax, color=OCEAN, alpha=0.65, zorder=2, aspect=None)
+        for xg in range(-20, 46, 10):
+            ax.axvline(xg, color="#CCCCCC", lw=0.3, ls="--", alpha=0.5, zorder=3)
+            ax.text(xg, BBOX[1]+0.4, f"{xg}°", fontsize=5.5,
+                    color=COLORS["muted"], ha="center", va="bottom", zorder=3)
+        for yg in range(35, 73, 5):
+            ax.axhline(yg, color="#CCCCCC", lw=0.3, ls="--", alpha=0.5, zorder=3)
+            ax.text(BBOX[0]+0.5, yg, f"{yg}°", fontsize=5.5,
+                    color=COLORS["muted"], ha="left", va="center", zorder=3)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        ax.tick_params(left=False, bottom=False, labelleft=False, labelbottom=False)
+        for city, lon, lat, p475, p2475 in rows:
+            val = p475 if idx == 3 else p2475
+            color = PGA_CMAP(norm(val))
+            ax.scatter(lon, lat, s=42, color=color,
+                       edgecolor="#333333", linewidth=0.4, zorder=8, alpha=0.95)
+            if city in LABEL_CITIES:
+                dx, dy = LABEL_OFFSETS[city]
+                t = ax.text(lon+dx, lat+dy, f"{city}: {val:.2f}g",
+                            fontsize=6.6, weight="bold", color="#1A1A1A",
+                            ha="left" if dx > 0 else "right", va="bottom",
+                            zorder=9)
+                t.set_path_effects([pe.withStroke(linewidth=2.0, foreground="white")])
+        ax.set_title(panel_title, fontsize=10.5, weight="bold",
+                     color=COLORS["text"], pad=6)
+
+    cbar_ax = fig.add_axes([0.16, 0.60 * BOTTOM_STRIP / FIG_H, 0.68,
+                            0.10 * BOTTOM_STRIP / FIG_H])
+    sm = ScalarMappable(cmap=PGA_CMAP, norm=norm)
+    sm.set_array([])
+    cbar = fig.colorbar(sm, cax=cbar_ax, orientation="horizontal", extend="max")
+    cbar.set_label("Peak ground acceleration on rock-equivalent reference (g)",
+                   fontsize=10, color=COLORS["text"], labelpad=5)
+    cbar.ax.tick_params(labelsize=8.5, length=4)
+    cbar.set_ticks([0.0, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50, 0.60])
+
+    legend_handles = [
+        mpatches.Patch(fc=PGA_CMAP(norm(0.01)), ec="#44444466", lw=0.5, label="< 0.05  negligible"),
+        mpatches.Patch(fc=PGA_CMAP(norm(0.10)), ec="#44444466", lw=0.5, label="0.05–0.15  low"),
+        mpatches.Patch(fc=PGA_CMAP(norm(0.22)), ec="#44444466", lw=0.5, label="0.15–0.30  moderate"),
+        mpatches.Patch(fc=PGA_CMAP(norm(0.42)), ec="#44444466", lw=0.5, label="0.30–0.55  high"),
+        mpatches.Patch(fc=PGA_CMAP(norm(0.75)), ec="#44444466", lw=0.5, label="> 0.55  very high"),
+    ]
+    fig.legend(handles=legend_handles, loc="lower center", ncol=5,
+               bbox_to_anchor=(0.50, 0.08 * BOTTOM_STRIP / FIG_H),
+               fontsize=9.0, framealpha=0.0,
+               handlelength=1.5, handleheight=1.0, handletextpad=0.5,
+               columnspacing=1.8)
+    # Header removed — figure caption in the manuscript carries the description.
     fig.savefig(out, dpi=DPI, bbox_inches="tight")
     plt.close(fig)
     print(f"  Saved: {out}")
@@ -530,7 +847,10 @@ def main() -> None:
     outputs = [
         make_architecture_call_flow(),
         make_tool_inventory_flow(),
-        make_mae_validation(),
+        # Manuscript Figure 3 (main paper)
+        make_mae_validation(out_name="fig_share_validation_map.png"),
+        # Supplementary Figure S2 (identical content, supplementary file name)
+        make_mae_validation(out_name="figure_s2_mae_validation_maps.png"),
     ]
     print("\nAll figures generated:")
     for out in outputs:

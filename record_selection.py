@@ -15,10 +15,11 @@ Jayaram, Lin & Baker (2011):
 Algorithm — three stages
 ------------------------
 1. simulate_spectra(target_mean, target_cov, n_GM, n_trials, seed)
-   Draw n_GM samples from the multivariate log-normal
-   target N(meanReq, covReq), repeat n_trials times, and keep the trial
-   that minimises weights[0]·||meanErr||² + weights[1]·||stdErr||²
-   + weights[2]·||skewnessErr||².
+   Draw n_GM samples via Latin-Hypercube sampling from the multivariate
+   normal target N(meanReq, covReq) (matches MATLAB's ``lhsnorm``), repeat
+   n_trials times, and keep the trial that minimises
+       weights[0]·||meanErr||² + weights[1]·||stdErr||² + weights[2]·||skewErr||²
+   where ``stdErr`` uses the sample std (ddof=1) per MATLAB's default.
 
 2. find_ground_motions(simulated, sampleBig, T_cond_idx, isScaled,
                        max_scale)
@@ -31,7 +32,9 @@ Algorithm — three stages
    Greedy refinement: for each record in the selected set, try replacing
    it with every other allowable candidate (within scale-factor bounds)
    and pick the replacement that minimises the weighted (mean, std)
-   error.  Repeat n_loop passes.
+   error. Early termination uses Baker's ``within_tolerance`` check
+   (max percent error in median and σ below ``tol_pct``).  Repeat up to
+   ``n_loop`` passes.
 
 Inputs are taken from the CMS produced by ``compute_cms()``:
     target_mean = ln(CMS_Sa_g)     at the target periods
@@ -138,6 +141,37 @@ def _mvn_sample(mean: np.ndarray, cov: np.ndarray, n: int, rng: np.random.Genera
     return rng.multivariate_normal(mean, cov_psd, size=n, check_valid="ignore")
 
 
+def _lhsnorm(mean: np.ndarray, cov: np.ndarray, n: int,
+             rng: np.random.Generator) -> np.ndarray:
+    """Latin-Hypercube sampling from a multivariate normal — Python port of
+    MATLAB's ``lhsnorm`` used in Baker's ``simulate_spectra.m``.
+
+    1. Build n stratified samples per dimension via random permutations + jitter.
+    2. Map through Φ⁻¹ to get standard normal LHS samples.
+    3. Decorrelate against empirical correlation, then impose the target
+       covariance via Cholesky (or eigendecomp fallback for PSD-only cov).
+    """
+    from scipy.stats import norm as _norm  # local import to keep numpy as the only hard dep
+    n, d = int(n), mean.size
+    U = np.zeros((n, d))
+    for k in range(d):
+        perm = rng.permutation(n)
+        U[:, k] = (perm + rng.random(n)) / n
+    Z = _norm.ppf(U)
+    Z = Z - Z.mean(axis=0)
+    emp_cov = np.cov(Z, rowvar=False, ddof=0) + 1e-12 * np.eye(d)
+    try:
+        Lc = np.linalg.cholesky(emp_cov)
+        Z = np.linalg.solve(Lc, Z.T).T
+    except np.linalg.LinAlgError:
+        pass
+    cov_psd = _nearest_psd(cov)
+    w, V = np.linalg.eigh(cov_psd)
+    w = np.clip(w, 1e-12, None)
+    L_target = V @ np.diag(np.sqrt(w))
+    return (Z @ L_target.T) + mean
+
+
 def _sample_skewness(X: np.ndarray) -> np.ndarray:
     """Sample skewness along axis 0 (per-column). MATLAB skewness(...,1) flag."""
     m = X.mean(axis=0)
@@ -158,19 +192,25 @@ def simulate_spectra(
     n_trials:  int = 20,
     weights:   tuple[float, float, float] = (1.0, 2.0, 0.3),
     seed:      int = 0,
+    use_lhs:   bool = True,
 ) -> tuple[np.ndarray, dict]:
     """
     Return the simulated log-spectra trial (n_GM × n_T) that best matches
     the target mean, std and zero skewness.
+
+    Matches Baker & Lee (2018) ``simulate_spectra.m`` when ``use_lhs=True``
+    (Latin-Hypercube sampling via :func:`_lhsnorm`) and ``ddof=1`` in the
+    std-error term (MATLAB's default).
     """
     rng = np.random.default_rng(seed if seed != 0 else None)
+    sampler = _lhsnorm if use_lhs else _mvn_sample
     best_err = np.inf
     best_sample: Optional[np.ndarray] = None
     diag_stdevs = target.std_lnSa
     for k in range(n_trials):
-        sample_ln = _mvn_sample(target.mean_lnSa, target.cov_lnSa, n_GM, rng)
+        sample_ln = sampler(target.mean_lnSa, target.cov_lnSa, n_GM, rng)
         err_mean = sample_ln.mean(axis=0)              - target.mean_lnSa
-        err_std  = sample_ln.std(axis=0, ddof=0)       - diag_stdevs
+        err_std  = sample_ln.std(axis=0, ddof=1)       - diag_stdevs   # MATLAB std() default
         err_skew = _sample_skewness(sample_ln)         # target skewness = 0
         total = (weights[0] * (err_mean ** 2).sum()
                + weights[1] * (err_std  ** 2).sum()
@@ -179,7 +219,8 @@ def simulate_spectra(
             best_err = total
             best_sample = sample_ln
     assert best_sample is not None
-    info = {"best_total_err": float(best_err), "n_trials": int(n_trials)}
+    info = {"best_total_err": float(best_err), "n_trials": int(n_trials),
+            "sampler": "lhsnorm" if use_lhs else "mvn"}
     return best_sample, info
 
 
@@ -276,6 +317,83 @@ def _spectrum_error(
     )
 
 
+def _baker_uncond_scale_grid(
+    sampleBig_ln: np.ndarray,
+    sampleSmall_ln: np.ndarray,
+    target_mean: np.ndarray,
+    target_std:  np.ndarray,
+    weights:     tuple[float, float],
+    max_scale:   float,
+    scale_step:  float = 0.1,
+) -> np.ndarray:
+    """Per-candidate scale factor for the unconditional + scaled branch of
+    Baker's ``optimize_ground_motions.m`` — a grid search over scales
+    [0.1, 0.2, ..., max_scale] that minimises the SSE of (mean, σ) error
+    when each candidate is appended to ``sampleSmall_ln``.
+
+    Returns
+    -------
+    scale_fac : (n_big,) best scale per candidate (linear).
+    """
+    scales = np.arange(scale_step, max_scale + 0.5 * scale_step, scale_step)
+    n_big = sampleBig_ln.shape[0]
+    n_act = sampleSmall_ln.shape[0]
+    n_tot = n_act + 1
+    if n_act == 0:
+        m_act = np.zeros(sampleBig_ln.shape[1])
+        s2_act = np.zeros(sampleBig_ln.shape[1])
+    else:
+        m_act = sampleSmall_ln.mean(axis=0)
+        s2_act = ((sampleSmall_ln - m_act) ** 2).sum(axis=0)  # Σ(x_k - m_act)^2
+
+    best_scale = np.full(n_big, scales[0])
+    best_dev = np.full(n_big, np.inf)
+    for s in scales:
+        cand = sampleBig_ln + np.log(s)                              # (n_big, n_T)
+        test_mean = (m_act * n_act + cand) / n_tot                    # (n_big, n_T)
+        # Σ (x_k - test_mean)^2 = s2_act + n_act * (m_act - test_mean)^2 + (cand - test_mean)^2
+        sum_sq = (s2_act
+                  + n_act * (m_act - test_mean) ** 2
+                  + (cand - test_mean) ** 2)
+        # MATLAB compute_scale_factor uses 1/(nGM-1) — sample variance
+        var_part = sum_sq / max(n_tot - 1, 1)
+        std_part = np.sqrt(np.maximum(var_part, 0.0))
+        dev_mean = test_mean - target_mean
+        dev_sig = std_part - target_std
+        dev = (weights[0] * (dev_mean ** 2).sum(axis=1)
+               + weights[1] * (dev_sig ** 2).sum(axis=1))
+        better = dev < best_dev
+        best_dev[better] = dev[better]
+        best_scale[better] = s
+    return best_scale
+
+
+def _within_tolerance(
+    selected_ln: np.ndarray,
+    target_mean: np.ndarray,
+    target_std:  np.ndarray,
+    T_cond_idx:  Optional[int],
+    tol_pct:     float,
+) -> tuple[bool, float, float]:
+    """Baker's ``within_tolerance.m`` check: percent error in median spectrum
+    and in σ (excluding T_cond, since σ→0 there for a CMS)."""
+    sel_mean = selected_ln.mean(axis=0)
+    median_err_pct = float(np.max(
+        np.abs(np.exp(sel_mean) - np.exp(target_mean)) / np.exp(target_mean)
+    ) * 100.0)
+    # MATLAB std() default is sample std (ddof=1)
+    sel_std = selected_ln.std(axis=0, ddof=1)
+    mask = np.ones_like(target_std, dtype=bool)
+    if T_cond_idx is not None:
+        mask[T_cond_idx] = False
+    denom = np.where(target_std[mask] > 0, target_std[mask], 1.0)
+    std_err_pct = float(np.max(
+        np.abs(sel_std[mask] - target_std[mask]) / denom
+    ) * 100.0)
+    ok = (median_err_pct < tol_pct) and (std_err_pct < tol_pct)
+    return ok, median_err_pct, std_err_pct
+
+
 def optimize_ground_motions(
     rec_ids:        np.ndarray,
     selected_ln:    np.ndarray,
@@ -288,9 +406,15 @@ def optimize_ground_motions(
     weights:        tuple[float, float] = (1.0, 2.0),
     allowed_mask:   Optional[np.ndarray] = None,
     sa_cond_target_g: Optional[float] = None,
+    tol_pct:        float = 10.0,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
-    """Greedy refinement loop. Returns updated rec_ids, scale_facs,
-    selected_ln, and the number of loops completed."""
+    """Greedy refinement loop matching Baker & Lee (2018)
+    ``optimize_ground_motions.m``. Returns updated rec_ids, scale_facs,
+    selected_ln, and the number of loops completed.
+
+    Early termination uses Baker's ``within_tolerance`` check (max percent
+    error in median and σ less than ``tol_pct``).
+    """
     rec_ids     = rec_ids.copy()
     selected_ln = selected_ln.copy()
     n_GM, n_T   = selected_ln.shape
@@ -308,28 +432,31 @@ def optimize_ground_motions(
         cond_target_g = sa_cond_target_g if sa_cond_target_g is not None else target.sa_cond_g
         scale_all = cond_target_g / np.maximum(big_sa[:, T_cond_idx], 1e-30)
     elif is_scaled and not target.cond:
-        scale_all = np.ones(n_big)  # recomputed in-loop for each i
+        scale_all = None  # recomputed in-loop per Baker's compute_scale_factor
     else:
         scale_all = np.ones(n_big)
 
     iters_done = 0
     target_std = target.std_lnSa
     for loop in range(n_loop):
-        improved_this_pass = False
         for i in range(n_GM):
             # Remove record i from the active set
             active_ids = np.delete(rec_ids, i)
             active_ln  = np.delete(selected_ln, i, axis=0)
 
             if is_scaled and not target.cond:
-                mean_excl = active_ln.mean(axis=0) if len(active_ids) else target.mean_lnSa
-                target_sa = np.exp(target.mean_lnSa)
-                scale_all = ((big_sa * target_sa[np.newaxis, :]).sum(axis=1)
-                             / np.maximum((big_sa ** 2).sum(axis=1), 1e-30))
+                # Baker's compute_scale_factor.m: per-candidate grid search
+                # over [0.1, 0.2, ..., max_scale] minimising weighted SSE.
+                scale_all = _baker_uncond_scale_grid(
+                    sampleBig_ln, active_ln,
+                    target.mean_lnSa, target_std,
+                    weights=weights, max_scale=max_scale)
 
             log_scale = np.log(np.maximum(scale_all, 1e-30))
             cand_ln   = sampleBig_ln + log_scale[:, np.newaxis]  # (n_big, n_T)
 
+            # Baker uses strictly `<` maxScale in optimize stage; keep ≤ to
+            # avoid rejecting exactly-equal records (numerically equivalent).
             mask = base_allowed & (scale_all > 0) & (scale_all <= max_scale)
             mask[active_ids[active_ids >= 0]] = False
 
@@ -346,11 +473,8 @@ def optimize_ground_motions(
                 s_act = active_ln.std(axis=0, ddof=0)        # (n_T,)
                 n_act = active_ln.shape[0]
                 n_tot = n_act + 1
-                # Combined mean / std assuming we add candidate ln-spectrum:
+                # Combined mean / std (population, /n_tot) assuming we add candidate:
                 test_mean = (m_act * n_act + cand_ln) / n_tot
-                # Var: (1/n_tot) Σ (x_k - test_mean)^2 = (n_act/n_tot) Var_act
-                #       + (n_act/n_tot)(m_act - test_mean)^2
-                #       + (1/n_tot)(cand - test_mean)^2
                 var_part1 = (n_act / n_tot) * (s_act ** 2 + (m_act - test_mean) ** 2)
                 var_part2 = (1.0 / n_tot) * (cand_ln - test_mean) ** 2
                 test_var  = var_part1 + var_part2
@@ -363,14 +487,20 @@ def optimize_ground_motions(
             dev = np.where(mask, dev, np.inf)
 
             new_id = int(np.argmin(dev))
-            if rec_ids[i] != new_id:
-                improved_this_pass = True
             rec_ids[i]      = new_id
             scale_facs[i]   = float(scale_all[new_id])
             selected_ln[i]  = cand_ln[new_id]
         iters_done += 1
-        if not improved_this_pass:
-            logger.info(f"optimize_ground_motions: converged at loop {iters_done}/{n_loop}")
+
+        # Baker's within_tolerance early-termination check.
+        ok, med_err, std_err = _within_tolerance(
+            selected_ln, target.mean_lnSa, target_std, T_cond_idx, tol_pct)
+        logger.info(
+            f"optimize_ground_motions: loop {iters_done}/{n_loop} — "
+            f"median err={med_err:.2f}%  σ err={std_err:.2f}%  "
+            f"tol={tol_pct:.1f}%  within_tol={ok}"
+        )
+        if ok:
             break
 
     return rec_ids, scale_facs, selected_ln, iters_done
@@ -387,9 +517,12 @@ class RecordSelector:
     """
 
     def __init__(self, weights: tuple[float, float, float] = (1.0, 2.0, 0.3),
-                 n_trials: int = 20):
+                 n_trials: int = 20, tol_pct: float = 10.0,
+                 use_lhs: bool = True):
         self.weights  = weights
         self.n_trials = int(n_trials)
+        self.tol_pct  = float(tol_pct)
+        self.use_lhs  = bool(use_lhs)
 
     def select(
         self,
@@ -414,7 +547,7 @@ class RecordSelector:
         # Stage 1: simulate
         simulated_ln, sim_info = simulate_spectra(
             target, n_GM=n_GM, n_trials=self.n_trials,
-            weights=self.weights, seed=seed,
+            weights=self.weights, seed=seed, use_lhs=self.use_lhs,
         )
 
         # Stage 2: find
@@ -443,6 +576,7 @@ class RecordSelector:
             weights       = (self.weights[0], self.weights[1]),
             allowed_mask  = allowed_mask,
             sa_cond_target_g = sa_cond_target_g if target.cond else None,
+            tol_pct       = self.tol_pct,
         )
 
         final_mean = selected_ln.mean(axis=0)

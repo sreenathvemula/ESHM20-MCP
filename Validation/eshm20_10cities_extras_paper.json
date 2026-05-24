@@ -9,8 +9,9 @@
     ],
     "return_period": 475,
     "started_at": "2026-05-15T21:32:46.705494",
-    "finished_at": "2026-05-16T01:53:24.459798",
-    "bucharest_rerun_at": "2026-05-16T09:26:44.762661"
+    "finished_at": "2026-05-22T10:26:02.780359",
+    "bucharest_rerun_at": "2026-05-16T09:26:44.762661",
+    "recsel_rerun_at": "2026-05-22T10:05:01.727253"
   },
   "full_4axis": {
     "Vienna": {
@@ -2524,28 +2525,28 @@
         "n_records_post_filter": 52,
         "events_skipped": 22,
         "fetch_errors": 0,
-        "fetch_seconds": 410.8,
+        "fetch_seconds": 11.4,
         "pool_after_per_event_cap": 14
       },
       "selection": {
         "n_records": 7,
         "record_indices": [
           6,
-          2,
-          1,
-          9,
           5,
+          2,
+          3,
           10,
-          3
+          4,
+          12
         ],
         "scale_factors": [
           0.3909,
-          0.7586,
-          0.4754,
-          0.2102,
           0.2866,
+          0.7586,
+          0.8466,
           0.43,
-          0.8466
+          0.6644,
+          0.181
         ],
         "target_periods_s": [
           0.05,
@@ -2605,45 +2606,45 @@
           0.5661
         ],
         "selected_mean_Sa_g": [
-          0.078955,
-          0.121478,
-          0.171427,
-          0.148037,
-          0.169964,
-          0.145932,
-          0.14648,
-          0.142698,
-          0.124738,
-          0.115145,
-          0.081099,
+          0.07769,
+          0.115799,
+          0.166399,
+          0.152025,
+          0.165982,
+          0.152387,
+          0.145108,
+          0.135989,
+          0.117162,
+          0.111357,
+          0.072955,
           0.06109,
-          0.030883,
-          0.021606,
-          0.010308,
-          0.006368,
-          0.00443
+          0.032022,
+          0.021165,
+          0.010658,
+          0.007199,
+          0.004802
         ],
         "selected_std_lnSa": [
-          0.7214,
-          0.7054,
-          0.7484,
-          0.6318,
-          0.6063,
-          0.5283,
-          0.4768,
-          0.4837,
-          0.3635,
-          0.3787,
-          0.3457,
+          0.7121,
+          0.7304,
+          0.734,
+          0.6288,
+          0.6279,
+          0.4814,
+          0.4518,
+          0.4852,
+          0.3384,
+          0.3934,
+          0.2921,
           0.0,
-          0.2797,
-          0.4474,
-          0.4824,
-          0.5091,
-          0.4801
+          0.2798,
+          0.4288,
+          0.4625,
+          0.4942,
+          0.4836
         ],
-        "mean_error_norm": 0.29984,
-        "std_error_norm": 0.22276,
+        "mean_error_norm": 0.24305,
+        "std_error_norm": 0.25522,
         "iterations": 2,
         "T_cond_s": 1.0,
         "target_Sa_Tcond_g": 0.06109,
@@ -2666,42 +2667,6 @@
         },
         {
           "rank": 2,
-          "scale_factor": 0.7586,
-          "esm_event_id": "GR-1995-0047",
-          "network": "HI",
-          "station": "PAT1",
-          "event_time": "1995-06-15T00:15:47",
-          "Mw": 6.5,
-          "Rjb_km": 37.6,
-          "Vs30_m_s": 421.0,
-          "fm_type": "NF"
-        },
-        {
-          "rank": 3,
-          "scale_factor": 0.4754,
-          "esm_event_id": "IT-1976-0002",
-          "network": "IT",
-          "station": "CDR",
-          "event_time": "1976-05-06T20:00:12",
-          "Mw": 6.4,
-          "Rjb_km": 30.8,
-          "Vs30_m_s": 289.0,
-          "fm_type": "TF"
-        },
-        {
-          "rank": 4,
-          "scale_factor": 0.2102,
-          "esm_event_id": "IT-1976-0002",
-          "network": "IT",
-          "station": "TLM1",
-          "event_time": "1976-05-06T20:00:12",
-          "Mw": 6.4,
-          "Rjb_km": 10.2,
-          "Vs30_m_s": 458.0,
-          "fm_type": "TF"
-        },
-        {
-          "rank": 5,
           "scale_factor": 0.2866,
           "esm_event_id": "TK-2003-0038",
           "network": "TK",
@@ -2713,7 +2678,31 @@
           "fm_type": "nan"
         },
         {
-          "rank": 6,
+          "rank": 3,
+          "scale_factor": 0.7586,
+          "esm_event_id": "GR-1995-0047",
+          "network": "HI",
+          "station": "PAT1",
+          "event_time": "1995-06-15T00:15:47",
+          "Mw": 6.5,
+          "Rjb_km": 37.6,
+          "Vs30_m_s": 421.0,
+          "fm_type": "NF"
+        },
+        {
+          "rank": 4,
+          "scale_factor": 0.8466,
+          "esm_event_id": "EMSC-20161030_0000029",
+          "network": "IT",
+          "station": "FOPC",
+          "event_time": "2016-10-30T06:40:18",
+          "Mw": 6.6,
+          "Rjb_km": 27.6,
+          "Vs30_m_s": 350.0,
+          "fm_type": "NF"
+        },
+        {
+          "rank": 5,
           "scale_factor": 0.43,
           "esm_event_id": "GR-1997-0019",
           "network": "HI",
@@ -2725,16 +2714,28 @@
           "fm_type": "nan"
         },
         {
-          "rank": 7,
-          "scale_factor": 0.8466,
+          "rank": 6,
+          "scale_factor": 0.6644,
           "esm_event_id": "EMSC-20161030_0000029",
           "network": "IT",
-          "station": "FOPC",
+          "station": "TRL",
           "event_time": "2016-10-30T06:40:18",
           "Mw": 6.6,
-          "Rjb_km": 27.6,
-          "Vs30_m_s": 350.0,
+          "Rjb_km": 27.2,
+          "Vs30_m_s": 380.0,
           "fm_type": "NF"
+        },
+        {
+          "rank": 7,
+          "scale_factor": 0.181,
+          "esm_event_id": "GR-1981-0001",
+          "network": "HL",
+          "station": "XLCA",
+          "event_time": "1981-02-24T20:53:38",
+          "Mw": 6.6,
+          "Rjb_km": 8.1,
+          "Vs30_m_s": 364.0,
+          "fm_type": "nan"
         }
       ],
       "output_file": "C:/Users/Sreenath Vemula/.eshm20_cache/record_selection/esm_records_Vienna_T1.00s_Tr475.txt",
@@ -2746,7 +2747,7 @@
         "ESHM20": "Danciu et al. (2024), NHESS 24:3049\u20133073",
         "algorithm": "Baker & Lee (2018) / Jayaram, Lin & Baker (2011)"
       },
-      "_wall_seconds": 441.1
+      "_wall_seconds": 61.6
     },
     "Istanbul": {
       "success": true,
@@ -2800,28 +2801,28 @@
         "n_records_post_filter": 207,
         "events_skipped": 13,
         "fetch_errors": 0,
-        "fetch_seconds": 44.0,
+        "fetch_seconds": 4.8,
         "pool_after_per_event_cap": 19
       },
       "selection": {
         "n_records": 7,
         "record_indices": [
           4,
-          16,
-          5,
-          7,
-          9,
           12,
-          8
+          7,
+          5,
+          16,
+          8,
+          9
         ],
         "scale_factors": [
           0.6864,
-          1.7899,
-          1.267,
-          1.5825,
-          1.7901,
           3.4417,
-          1.91
+          1.5825,
+          1.267,
+          1.7899,
+          1.91,
+          1.7901
         ],
         "target_periods_s": [
           0.05,
@@ -2942,54 +2943,6 @@
         },
         {
           "rank": 2,
-          "scale_factor": 1.7899,
-          "esm_event_id": "TK-1999-0415",
-          "network": "A",
-          "station": "C1062",
-          "event_time": "1999-11-12T16:57:22",
-          "Mw": 7.2,
-          "Rjb_km": 3.6,
-          "Vs30_m_s": 616.0,
-          "fm_type": "nan"
-        },
-        {
-          "rank": 3,
-          "scale_factor": 1.267,
-          "esm_event_id": "TK-1999-0077",
-          "network": "TK",
-          "station": "8101",
-          "event_time": "1999-08-17T00:01:40",
-          "Mw": 7.6,
-          "Rjb_km": 45.6,
-          "Vs30_m_s": 278.0,
-          "fm_type": "nan"
-        },
-        {
-          "rank": 4,
-          "scale_factor": 1.5825,
-          "esm_event_id": "INT-20230206_0000008",
-          "network": "KO",
-          "station": "KHMN",
-          "event_time": "2023-02-06T01:17:35",
-          "Mw": 7.7,
-          "Rjb_km": 0.0,
-          "Vs30_m_s": 587.0,
-          "fm_type": "nan"
-        },
-        {
-          "rank": 5,
-          "scale_factor": 1.7901,
-          "esm_event_id": "ME-1979-0003",
-          "network": "EU",
-          "station": "BAR",
-          "event_time": "1979-04-15T06:19:44",
-          "Mw": 6.9,
-          "Rjb_km": 3.0,
-          "Vs30_m_s": 338.0,
-          "fm_type": "nan"
-        },
-        {
-          "rank": 6,
           "scale_factor": 3.4417,
           "esm_event_id": "IT-1980-0012",
           "network": "IT",
@@ -3001,7 +2954,43 @@
           "fm_type": "NF"
         },
         {
-          "rank": 7,
+          "rank": 3,
+          "scale_factor": 1.5825,
+          "esm_event_id": "INT-20230206_0000008",
+          "network": "KO",
+          "station": "KHMN",
+          "event_time": "2023-02-06T01:17:35",
+          "Mw": 7.7,
+          "Rjb_km": 0.0,
+          "Vs30_m_s": 587.0,
+          "fm_type": "nan"
+        },
+        {
+          "rank": 4,
+          "scale_factor": 1.267,
+          "esm_event_id": "TK-1999-0077",
+          "network": "TK",
+          "station": "8101",
+          "event_time": "1999-08-17T00:01:40",
+          "Mw": 7.6,
+          "Rjb_km": 45.6,
+          "Vs30_m_s": 278.0,
+          "fm_type": "nan"
+        },
+        {
+          "rank": 5,
+          "scale_factor": 1.7899,
+          "esm_event_id": "TK-1999-0415",
+          "network": "A",
+          "station": "C1062",
+          "event_time": "1999-11-12T16:57:22",
+          "Mw": 7.2,
+          "Rjb_km": 3.6,
+          "Vs30_m_s": 616.0,
+          "fm_type": "nan"
+        },
+        {
+          "rank": 6,
           "scale_factor": 1.91,
           "esm_event_id": "ME-1979-0003",
           "network": "EU",
@@ -3010,6 +2999,18 @@
           "Mw": 6.9,
           "Rjb_km": 7.9,
           "Vs30_m_s": 397.0,
+          "fm_type": "nan"
+        },
+        {
+          "rank": 7,
+          "scale_factor": 1.7901,
+          "esm_event_id": "ME-1979-0003",
+          "network": "EU",
+          "station": "BAR",
+          "event_time": "1979-04-15T06:19:44",
+          "Mw": 6.9,
+          "Rjb_km": 3.0,
+          "Vs30_m_s": 338.0,
           "fm_type": "nan"
         }
       ],
@@ -3022,7 +3023,7 @@
         "ESHM20": "Danciu et al. (2024), NHESS 24:3049\u20133073",
         "algorithm": "Baker & Lee (2018) / Jayaram, Lin & Baker (2011)"
       },
-      "_wall_seconds": 267.3
+      "_wall_seconds": 378.0
     },
     "Athens": {
       "success": true,
@@ -3076,7 +3077,7 @@
         "n_records_post_filter": 109,
         "events_skipped": 27,
         "fetch_errors": 0,
-        "fetch_seconds": 18.6,
+        "fetch_seconds": 11.7,
         "pool_after_per_event_cap": 19
       },
       "selection": {
@@ -3298,7 +3299,7 @@
         "ESHM20": "Danciu et al. (2024), NHESS 24:3049\u20133073",
         "algorithm": "Baker & Lee (2018) / Jayaram, Lin & Baker (2011)"
       },
-      "_wall_seconds": 203.9
+      "_wall_seconds": 240.2
     },
     "Bucharest": {
       "success": true,
@@ -3352,28 +3353,28 @@
         "n_records_post_filter": 714,
         "events_skipped": 31,
         "fetch_errors": 0,
-        "fetch_seconds": 11.5,
+        "fetch_seconds": 11.2,
         "pool_after_per_event_cap": 81
       },
       "selection": {
         "n_records": 7,
         "record_indices": [
-          42,
-          77,
-          41,
-          69,
           9,
+          41,
           71,
-          54
+          69,
+          42,
+          54,
+          77
         ],
         "scale_factors": [
-          4.9885,
-          0.7077,
-          6.4231,
-          5.9288,
           4.8904,
+          6.4231,
           7.5545,
-          4.4426
+          5.9288,
+          4.9885,
+          4.4426,
+          0.7077
         ],
         "target_periods_s": [
           0.05,
@@ -3482,30 +3483,18 @@
       "selected_records": [
         {
           "rank": 1,
-          "scale_factor": 4.9885,
-          "esm_event_id": "ME-1979-0003",
-          "network": "EU",
-          "station": "GAC",
-          "event_time": "1979-04-15T06:19:44",
-          "Mw": 6.9,
-          "Rjb_km": 95.8,
-          "Vs30_m_s": 441.0,
+          "scale_factor": 4.8904,
+          "esm_event_id": "TK-1999-0415",
+          "network": "A",
+          "station": "FAT",
+          "event_time": "1999-11-12T16:57:22",
+          "Mw": 7.2,
+          "Rjb_km": 163.8,
+          "Vs30_m_s": 372.0,
           "fm_type": "nan"
         },
         {
           "rank": 2,
-          "scale_factor": 0.7077,
-          "esm_event_id": "IT-1976-0002",
-          "network": "IT",
-          "station": "TLM1",
-          "event_time": "1976-05-06T20:00:12",
-          "Mw": 6.4,
-          "Rjb_km": 10.2,
-          "Vs30_m_s": 458.0,
-          "fm_type": "TF"
-        },
-        {
-          "rank": 3,
           "scale_factor": 6.4231,
           "esm_event_id": "INT-UT19990920_174715",
           "network": "A",
@@ -3514,6 +3503,18 @@
           "Mw": 7.7,
           "Rjb_km": 85.0,
           "Vs30_m_s": 259.0,
+          "fm_type": "nan"
+        },
+        {
+          "rank": 3,
+          "scale_factor": 7.5545,
+          "esm_event_id": "GR-1995-0017",
+          "network": "HI",
+          "station": "VER1",
+          "event_time": "1995-05-13T08:47:14",
+          "Mw": 6.6,
+          "Rjb_km": 44.2,
+          "Vs30_m_s": 794.0,
           "fm_type": "nan"
         },
         {
@@ -3530,30 +3531,18 @@
         },
         {
           "rank": 5,
-          "scale_factor": 4.8904,
-          "esm_event_id": "TK-1999-0415",
-          "network": "A",
-          "station": "FAT",
-          "event_time": "1999-11-12T16:57:22",
-          "Mw": 7.2,
-          "Rjb_km": 163.8,
-          "Vs30_m_s": 372.0,
+          "scale_factor": 4.9885,
+          "esm_event_id": "ME-1979-0003",
+          "network": "EU",
+          "station": "GAC",
+          "event_time": "1979-04-15T06:19:44",
+          "Mw": 6.9,
+          "Rjb_km": 95.8,
+          "Vs30_m_s": 441.0,
           "fm_type": "nan"
         },
         {
           "rank": 6,
-          "scale_factor": 7.5545,
-          "esm_event_id": "GR-1995-0017",
-          "network": "HI",
-          "station": "VER1",
-          "event_time": "1995-05-13T08:47:14",
-          "Mw": 6.6,
-          "Rjb_km": 44.2,
-          "Vs30_m_s": 794.0,
-          "fm_type": "nan"
-        },
-        {
-          "rank": 7,
           "scale_factor": 4.4426,
           "esm_event_id": "IT-1980-0012",
           "network": "IT",
@@ -3563,6 +3552,18 @@
           "Rjb_km": 57.6,
           "Vs30_m_s": 435.0,
           "fm_type": "NF"
+        },
+        {
+          "rank": 7,
+          "scale_factor": 0.7077,
+          "esm_event_id": "IT-1976-0002",
+          "network": "IT",
+          "station": "TLM1",
+          "event_time": "1976-05-06T20:00:12",
+          "Mw": 6.4,
+          "Rjb_km": 10.2,
+          "Vs30_m_s": 458.0,
+          "fm_type": "TF"
         }
       ],
       "output_file": "C:/Users/Sreenath Vemula/.eshm20_cache/record_selection/esm_records_Bucharest_T0.60s_Tr475.txt",
@@ -3574,7 +3575,7 @@
         "ESHM20": "Danciu et al. (2024), NHESS 24:3049\u20133073",
         "algorithm": "Baker & Lee (2018) / Jayaram, Lin & Baker (2011)"
       },
-      "_wall_seconds": 72.4,
+      "_wall_seconds": 68.3,
       "_manual_override": true,
       "_override_reason": "Vrancea intermediate-depth: default disagg-anchored bounds too tight for far-field deep-focus scenario.",
       "_override_filters": {
@@ -3646,22 +3647,22 @@
       "selection": {
         "n_records": 7,
         "record_indices": [
-          11,
           8,
-          5,
+          11,
           1,
-          6,
+          4,
+          5,
           3,
-          4
+          6
         ],
         "scale_factors": [
-          2.6354,
           1.9415,
-          0.5278,
+          2.6354,
           1.0146,
-          0.4132,
+          1.2225,
+          0.5278,
           1.2834,
-          1.2225
+          0.4132
         ],
         "target_periods_s": [
           0.05,
@@ -3770,18 +3771,6 @@
       "selected_records": [
         {
           "rank": 1,
-          "scale_factor": 2.6354,
-          "esm_event_id": "GR-1997-0019",
-          "network": "HI",
-          "station": "ZAK1",
-          "event_time": "1997-11-18T13:07:43",
-          "Mw": 6.6,
-          "Rjb_km": 31.3,
-          "Vs30_m_s": 251.0,
-          "fm_type": "nan"
-        },
-        {
-          "rank": 2,
           "scale_factor": 1.9415,
           "esm_event_id": "GR-1995-0047",
           "network": "HL",
@@ -3793,19 +3782,19 @@
           "fm_type": "NF"
         },
         {
-          "rank": 3,
-          "scale_factor": 0.5278,
-          "esm_event_id": "EMSC-20161030_0000029",
-          "network": "3A",
-          "station": "MZ24",
-          "event_time": "2016-10-30T06:40:18",
+          "rank": 2,
+          "scale_factor": 2.6354,
+          "esm_event_id": "GR-1997-0019",
+          "network": "HI",
+          "station": "ZAK1",
+          "event_time": "1997-11-18T13:07:43",
           "Mw": 6.6,
-          "Rjb_km": 0.0,
-          "Vs30_m_s": 348.0,
-          "fm_type": "NF"
+          "Rjb_km": 31.3,
+          "Vs30_m_s": 251.0,
+          "fm_type": "nan"
         },
         {
-          "rank": 4,
+          "rank": 3,
           "scale_factor": 1.0146,
           "esm_event_id": "TK-2003-0038",
           "network": "TK",
@@ -3817,15 +3806,27 @@
           "fm_type": "nan"
         },
         {
+          "rank": 4,
+          "scale_factor": 1.2225,
+          "esm_event_id": "IT-1976-0002",
+          "network": "IT",
+          "station": "TLM1",
+          "event_time": "1976-05-06T20:00:12",
+          "Mw": 6.4,
+          "Rjb_km": 10.2,
+          "Vs30_m_s": 458.0,
+          "fm_type": "TF"
+        },
+        {
           "rank": 5,
-          "scale_factor": 0.4132,
+          "scale_factor": 0.5278,
           "esm_event_id": "EMSC-20161030_0000029",
           "network": "3A",
-          "station": "MZ04",
+          "station": "MZ24",
           "event_time": "2016-10-30T06:40:18",
           "Mw": 6.6,
-          "Rjb_km": 0.2,
-          "Vs30_m_s": 355.0,
+          "Rjb_km": 0.0,
+          "Vs30_m_s": 348.0,
           "fm_type": "NF"
         },
         {
@@ -3842,15 +3843,15 @@
         },
         {
           "rank": 7,
-          "scale_factor": 1.2225,
-          "esm_event_id": "IT-1976-0002",
-          "network": "IT",
-          "station": "TLM1",
-          "event_time": "1976-05-06T20:00:12",
-          "Mw": 6.4,
-          "Rjb_km": 10.2,
-          "Vs30_m_s": 458.0,
-          "fm_type": "TF"
+          "scale_factor": 0.4132,
+          "esm_event_id": "EMSC-20161030_0000029",
+          "network": "3A",
+          "station": "MZ04",
+          "event_time": "2016-10-30T06:40:18",
+          "Mw": 6.6,
+          "Rjb_km": 0.2,
+          "Vs30_m_s": 355.0,
+          "fm_type": "NF"
         }
       ],
       "output_file": "C:/Users/Sreenath Vemula/.eshm20_cache/record_selection/esm_records_Tirana_T0.30s_Tr475.txt",
@@ -3862,7 +3863,7 @@
         "ESHM20": "Danciu et al. (2024), NHESS 24:3049\u20133073",
         "algorithm": "Baker & Lee (2018) / Jayaram, Lin & Baker (2011)"
       },
-      "_wall_seconds": 130.8
+      "_wall_seconds": 159.4
     },
     "Naples": {
       "success": true,
@@ -3916,27 +3917,27 @@
         "n_records_post_filter": 97,
         "events_skipped": 28,
         "fetch_errors": 0,
-        "fetch_seconds": 151.2,
+        "fetch_seconds": 11.8,
         "pool_after_per_event_cap": 14
       },
       "selection": {
         "n_records": 7,
         "record_indices": [
           0,
-          6,
-          8,
-          3,
-          1,
           2,
+          1,
+          8,
+          6,
+          3,
           9
         ],
         "scale_factors": [
           0.8994,
-          1.9164,
-          0.6798,
-          2.924,
-          2.4022,
           1.5948,
+          2.4022,
+          0.6798,
+          1.9164,
+          2.924,
           1.9362
         ],
         "target_periods_s": [
@@ -4036,7 +4037,7 @@
         ],
         "mean_error_norm": 0.93095,
         "std_error_norm": 0.79371,
-        "iterations": 1,
+        "iterations": 2,
         "T_cond_s": 0.3,
         "target_Sa_Tcond_g": 0.79662,
         "conditional": true,
@@ -4058,42 +4059,18 @@
         },
         {
           "rank": 2,
-          "scale_factor": 1.9164,
-          "esm_event_id": "EMSC-20160824_0000006",
+          "scale_factor": 1.5948,
+          "esm_event_id": "IT-2012-0011",
           "network": "IT",
-          "station": "CLF",
-          "event_time": "2016-08-24T01:36:32",
+          "station": "SMS0",
+          "event_time": "2012-05-29T07:00:02",
           "Mw": 6.0,
-          "Rjb_km": 26.1,
-          "Vs30_m_s": 145.0,
-          "fm_type": "NF"
+          "Rjb_km": 7.2,
+          "Vs30_m_s": 192.0,
+          "fm_type": "TF"
         },
         {
           "rank": 3,
-          "scale_factor": 0.6798,
-          "esm_event_id": "TK-1995-0041",
-          "network": "TK",
-          "station": "302",
-          "event_time": "1995-10-01T15:57:12",
-          "Mw": 6.0,
-          "Rjb_km": 0.0,
-          "Vs30_m_s": 301.0,
-          "fm_type": "NF"
-        },
-        {
-          "rank": 4,
-          "scale_factor": 2.924,
-          "esm_event_id": "IT-1997-0006",
-          "network": "IT",
-          "station": "CSA",
-          "event_time": "1997-09-26T09:40:24",
-          "Mw": 6.0,
-          "Rjb_km": 18.2,
-          "Vs30_m_s": 200.0,
-          "fm_type": "NF"
-        },
-        {
-          "rank": 5,
           "scale_factor": 2.4022,
           "esm_event_id": "IT-2012-0011",
           "network": "5G",
@@ -4105,16 +4082,40 @@
           "fm_type": "TF"
         },
         {
-          "rank": 6,
-          "scale_factor": 1.5948,
-          "esm_event_id": "IT-2012-0011",
-          "network": "IT",
-          "station": "SMS0",
-          "event_time": "2012-05-29T07:00:02",
+          "rank": 4,
+          "scale_factor": 0.6798,
+          "esm_event_id": "TK-1995-0041",
+          "network": "TK",
+          "station": "302",
+          "event_time": "1995-10-01T15:57:12",
           "Mw": 6.0,
-          "Rjb_km": 7.2,
-          "Vs30_m_s": 192.0,
-          "fm_type": "TF"
+          "Rjb_km": 0.0,
+          "Vs30_m_s": 301.0,
+          "fm_type": "NF"
+        },
+        {
+          "rank": 5,
+          "scale_factor": 1.9164,
+          "esm_event_id": "EMSC-20160824_0000006",
+          "network": "IT",
+          "station": "CLF",
+          "event_time": "2016-08-24T01:36:32",
+          "Mw": 6.0,
+          "Rjb_km": 26.1,
+          "Vs30_m_s": 145.0,
+          "fm_type": "NF"
+        },
+        {
+          "rank": 6,
+          "scale_factor": 2.924,
+          "esm_event_id": "IT-1997-0006",
+          "network": "IT",
+          "station": "CSA",
+          "event_time": "1997-09-26T09:40:24",
+          "Mw": 6.0,
+          "Rjb_km": 18.2,
+          "Vs30_m_s": 200.0,
+          "fm_type": "NF"
         },
         {
           "rank": 7,
@@ -4138,7 +4139,7 @@
         "ESHM20": "Danciu et al. (2024), NHESS 24:3049\u20133073",
         "algorithm": "Baker & Lee (2018) / Jayaram, Lin & Baker (2011)"
       },
-      "_wall_seconds": 808.6
+      "_wall_seconds": 101.7
     },
     "Berlin": {
       "success": true,
@@ -4192,7 +4193,7 @@
         "n_records_post_filter": 64,
         "events_skipped": 31,
         "fetch_errors": 0,
-        "fetch_seconds": 58.1,
+        "fetch_seconds": 11.5,
         "pool_after_per_event_cap": 7
       },
       "selection": {
@@ -4200,19 +4201,19 @@
         "record_indices": [
           4,
           1,
-          0,
-          6,
           5,
+          0,
           2,
+          6,
           3
         ],
         "scale_factors": [
           0.114,
           1.5396,
-          0.4059,
-          0.0255,
           0.0141,
+          0.4059,
           0.9926,
+          0.0255,
           2.2019
         ],
         "target_periods_s": [
@@ -4312,7 +4313,7 @@
         ],
         "mean_error_norm": 0.7275,
         "std_error_norm": 0.96263,
-        "iterations": 1,
+        "iterations": 2,
         "T_cond_s": 1.0,
         "target_Sa_Tcond_g": 0.00381,
         "conditional": true,
@@ -4346,30 +4347,6 @@
         },
         {
           "rank": 3,
-          "scale_factor": 0.4059,
-          "esm_event_id": "IT-2009-0009",
-          "network": "BA",
-          "station": "TTS",
-          "event_time": "2009-04-06T01:32:40",
-          "Mw": 6.1,
-          "Rjb_km": 260.2,
-          "Vs30_m_s": 175.0,
-          "fm_type": "NF"
-        },
-        {
-          "rank": 4,
-          "scale_factor": 0.0255,
-          "esm_event_id": "ME-1979-0012",
-          "network": "EU",
-          "station": "BAR",
-          "event_time": "1979-05-24T17:23:19",
-          "Mw": 6.2,
-          "Rjb_km": 15.6,
-          "Vs30_m_s": 338.0,
-          "fm_type": "nan"
-        },
-        {
-          "rank": 5,
           "scale_factor": 0.0141,
           "esm_event_id": "EMSC-20140126_0000046",
           "network": "HI",
@@ -4381,7 +4358,19 @@
           "fm_type": "SS"
         },
         {
-          "rank": 6,
+          "rank": 4,
+          "scale_factor": 0.4059,
+          "esm_event_id": "IT-2009-0009",
+          "network": "BA",
+          "station": "TTS",
+          "event_time": "2009-04-06T01:32:40",
+          "Mw": 6.1,
+          "Rjb_km": 260.2,
+          "Vs30_m_s": 175.0,
+          "fm_type": "NF"
+        },
+        {
+          "rank": 5,
           "scale_factor": 0.9926,
           "esm_event_id": "IT-2009-0009",
           "network": "IT",
@@ -4391,6 +4380,18 @@
           "Rjb_km": 226.2,
           "Vs30_m_s": 296.0,
           "fm_type": "NF"
+        },
+        {
+          "rank": 6,
+          "scale_factor": 0.0255,
+          "esm_event_id": "ME-1979-0012",
+          "network": "EU",
+          "station": "BAR",
+          "event_time": "1979-05-24T17:23:19",
+          "Mw": 6.2,
+          "Rjb_km": 15.6,
+          "Vs30_m_s": 338.0,
+          "fm_type": "nan"
         },
         {
           "rank": 7,
@@ -4414,7 +4415,7 @@
         "ESHM20": "Danciu et al. (2024), NHESS 24:3049\u20133073",
         "algorithm": "Baker & Lee (2018) / Jayaram, Lin & Baker (2011)"
       },
-      "_wall_seconds": 100.2
+      "_wall_seconds": 66.8
     },
     "Oslo": {
       "success": true,
@@ -4475,19 +4476,19 @@
         "n_records": 7,
         "record_indices": [
           3,
-          6,
-          2,
           4,
           5,
+          2,
+          6,
           8,
           7
         ],
         "scale_factors": [
           0.3107,
-          0.444,
-          0.281,
           0.2002,
           0.4516,
+          0.281,
+          0.444,
           0.035,
           0.699
         ],
@@ -4588,7 +4589,7 @@
         ],
         "mean_error_norm": 2.28586,
         "std_error_norm": 0.45009,
-        "iterations": 1,
+        "iterations": 2,
         "T_cond_s": 1.0,
         "target_Sa_Tcond_g": 0.00745,
         "conditional": true,
@@ -4610,30 +4611,6 @@
         },
         {
           "rank": 2,
-          "scale_factor": 0.444,
-          "esm_event_id": "GR-1995-0047",
-          "network": "HI",
-          "station": "AGR1",
-          "event_time": "1995-06-15T00:15:47",
-          "Mw": 6.5,
-          "Rjb_km": 65.5,
-          "Vs30_m_s": 389.0,
-          "fm_type": "NF"
-        },
-        {
-          "rank": 3,
-          "scale_factor": 0.281,
-          "esm_event_id": "IT-1976-0002",
-          "network": "IT",
-          "station": "ASG",
-          "event_time": "1976-05-06T20:00:12",
-          "Mw": 6.4,
-          "Rjb_km": 127.8,
-          "Vs30_m_s": 960.0,
-          "fm_type": "TF"
-        },
-        {
-          "rank": 4,
           "scale_factor": 0.2002,
           "esm_event_id": "IT-1976-0002",
           "network": "IT",
@@ -4645,7 +4622,7 @@
           "fm_type": "TF"
         },
         {
-          "rank": 5,
+          "rank": 3,
           "scale_factor": 0.4516,
           "esm_event_id": "TK-2003-0038",
           "network": "TK",
@@ -4655,6 +4632,30 @@
           "Rjb_km": 96.4,
           "Vs30_m_s": 366.0,
           "fm_type": "nan"
+        },
+        {
+          "rank": 4,
+          "scale_factor": 0.281,
+          "esm_event_id": "IT-1976-0002",
+          "network": "IT",
+          "station": "ASG",
+          "event_time": "1976-05-06T20:00:12",
+          "Mw": 6.4,
+          "Rjb_km": 127.8,
+          "Vs30_m_s": 960.0,
+          "fm_type": "TF"
+        },
+        {
+          "rank": 5,
+          "scale_factor": 0.444,
+          "esm_event_id": "GR-1995-0047",
+          "network": "HI",
+          "station": "AGR1",
+          "event_time": "1995-06-15T00:15:47",
+          "Mw": 6.5,
+          "Rjb_km": 65.5,
+          "Vs30_m_s": 389.0,
+          "fm_type": "NF"
         },
         {
           "rank": 6,
@@ -4690,7 +4691,7 @@
         "ESHM20": "Danciu et al. (2024), NHESS 24:3049\u20133073",
         "algorithm": "Baker & Lee (2018) / Jayaram, Lin & Baker (2011)"
       },
-      "_wall_seconds": 54.0
+      "_wall_seconds": 61.4
     },
     "Madrid": {
       "success": true,
@@ -4744,24 +4745,24 @@
         "n_records_post_filter": 185,
         "events_skipped": 25,
         "fetch_errors": 0,
-        "fetch_seconds": 11.8,
+        "fetch_seconds": 11.9,
         "pool_after_per_event_cap": 12
       },
       "selection": {
         "n_records": 7,
         "record_indices": [
-          10,
-          3,
           11,
+          3,
+          10,
           4,
           1,
           6,
           5
         ],
         "scale_factors": [
-          0.3238,
-          0.3624,
           0.0478,
+          0.3624,
+          0.3238,
           0.2335,
           2.3775,
           0.5511,
@@ -4874,15 +4875,15 @@
       "selected_records": [
         {
           "rank": 1,
-          "scale_factor": 0.3238,
-          "esm_event_id": "GR-1995-0017",
+          "scale_factor": 0.0478,
+          "esm_event_id": "GR-1995-0047",
           "network": "HI",
-          "station": "KAS1",
-          "event_time": "1995-05-13T08:47:14",
-          "Mw": 6.6,
-          "Rjb_km": 57.3,
-          "Vs30_m_s": 818.0,
-          "fm_type": "nan"
+          "station": "PAT2",
+          "event_time": "1995-06-15T00:15:47",
+          "Mw": 6.5,
+          "Rjb_km": 37.0,
+          "Vs30_m_s": 545.0,
+          "fm_type": "NF"
         },
         {
           "rank": 2,
@@ -4898,15 +4899,15 @@
         },
         {
           "rank": 3,
-          "scale_factor": 0.0478,
-          "esm_event_id": "GR-1995-0047",
+          "scale_factor": 0.3238,
+          "esm_event_id": "GR-1995-0017",
           "network": "HI",
-          "station": "PAT2",
-          "event_time": "1995-06-15T00:15:47",
-          "Mw": 6.5,
-          "Rjb_km": 37.0,
-          "Vs30_m_s": 545.0,
-          "fm_type": "NF"
+          "station": "KAS1",
+          "event_time": "1995-05-13T08:47:14",
+          "Mw": 6.6,
+          "Rjb_km": 57.3,
+          "Vs30_m_s": 818.0,
+          "fm_type": "nan"
         },
         {
           "rank": 4,
@@ -4966,7 +4967,7 @@
         "ESHM20": "Danciu et al. (2024), NHESS 24:3049\u20133073",
         "algorithm": "Baker & Lee (2018) / Jayaram, Lin & Baker (2011)"
       },
-      "_wall_seconds": 74.7
+      "_wall_seconds": 93.1
     },
     "Reykjavik": {
       "success": true,
@@ -5020,28 +5021,28 @@
         "n_records_post_filter": 67,
         "events_skipped": 29,
         "fetch_errors": 0,
-        "fetch_seconds": 11.4,
+        "fetch_seconds": 11.5,
         "pool_after_per_event_cap": 21
       },
       "selection": {
         "n_records": 7,
         "record_indices": [
-          6,
-          17,
-          11,
+          3,
           7,
+          16,
           10,
+          6,
           18,
-          12
+          15
         ],
         "scale_factors": [
-          2.9495,
-          1.1143,
-          1.672,
+          2.3285,
           2.8941,
+          0.9257,
           0.439,
+          2.9495,
           0.3052,
-          0.7036
+          0.2399
         ],
         "target_periods_s": [
           0.05,
@@ -5101,45 +5102,45 @@
           0.5593
         ],
         "selected_mean_Sa_g": [
-          0.18936,
-          0.260659,
-          0.361773,
-          0.338753,
-          0.374616,
-          0.387825,
-          0.388478,
-          0.343958,
-          0.329799,
-          0.302745,
-          0.248356,
+          0.191002,
+          0.266091,
+          0.336609,
+          0.376975,
+          0.394415,
+          0.35606,
+          0.370668,
+          0.34473,
+          0.32964,
+          0.322193,
+          0.251381,
           0.23751,
-          0.133735,
-          0.090943,
-          0.046884,
-          0.029643,
-          0.018859
+          0.133439,
+          0.082475,
+          0.045527,
+          0.027169,
+          0.017766
         ],
         "selected_std_lnSa": [
-          0.5717,
-          0.5583,
-          0.7647,
-          0.5567,
-          0.4566,
-          0.5119,
-          0.4591,
-          0.468,
-          0.4053,
-          0.363,
-          0.3521,
+          0.523,
+          0.6127,
+          0.7237,
+          0.6687,
+          0.5308,
+          0.4068,
+          0.4324,
+          0.4804,
+          0.317,
+          0.3383,
+          0.3683,
           0.0,
-          0.361,
-          0.5716,
-          0.4993,
-          0.5002,
-          0.512
+          0.4014,
+          0.5921,
+          0.6013,
+          0.601,
+          0.5847
         ],
-        "mean_error_norm": 0.36601,
-        "std_error_norm": 0.2719,
+        "mean_error_norm": 0.29939,
+        "std_error_norm": 0.31102,
         "iterations": 2,
         "T_cond_s": 1.0,
         "target_Sa_Tcond_g": 0.23751,
@@ -5150,42 +5151,18 @@
       "selected_records": [
         {
           "rank": 1,
-          "scale_factor": 2.9495,
-          "esm_event_id": "GR-1995-0047",
-          "network": "HI",
-          "station": "PAT1",
-          "event_time": "1995-06-15T00:15:47",
-          "Mw": 6.5,
-          "Rjb_km": 37.6,
-          "Vs30_m_s": 421.0,
+          "scale_factor": 2.3285,
+          "esm_event_id": "IT-1980-0012",
+          "network": "IT",
+          "station": "BRN",
+          "event_time": "1980-11-23T18:34:53",
+          "Mw": 6.9,
+          "Rjb_km": 37.7,
+          "Vs30_m_s": 403.0,
           "fm_type": "NF"
         },
         {
           "rank": 2,
-          "scale_factor": 1.1143,
-          "esm_event_id": "TK-2003-0038",
-          "network": "TK",
-          "station": "1201",
-          "event_time": "2003-05-01T00:27:06",
-          "Mw": 6.4,
-          "Rjb_km": 9.1,
-          "Vs30_m_s": 382.0,
-          "fm_type": "nan"
-        },
-        {
-          "rank": 3,
-          "scale_factor": 1.672,
-          "esm_event_id": "GR-1997-0019",
-          "network": "HI",
-          "station": "ZAK1",
-          "event_time": "1997-11-18T13:07:43",
-          "Mw": 6.6,
-          "Rjb_km": 31.3,
-          "Vs30_m_s": 251.0,
-          "fm_type": "nan"
-        },
-        {
-          "rank": 4,
           "scale_factor": 2.8941,
           "esm_event_id": "EMSC-20201030_0000082",
           "network": "KO",
@@ -5197,7 +5174,19 @@
           "fm_type": "nan"
         },
         {
-          "rank": 5,
+          "rank": 3,
+          "scale_factor": 0.9257,
+          "esm_event_id": "EMSC-20201030_0000082",
+          "network": "KO",
+          "station": "GMLD",
+          "event_time": "2020-10-30T11:51:27",
+          "Mw": 7.0,
+          "Rjb_km": 14.2,
+          "Vs30_m_s": 246.0,
+          "fm_type": "nan"
+        },
+        {
+          "rank": 4,
           "scale_factor": 0.439,
           "esm_event_id": "ME-1979-0003",
           "network": "EU",
@@ -5207,6 +5196,18 @@
           "Rjb_km": 7.9,
           "Vs30_m_s": 397.0,
           "fm_type": "nan"
+        },
+        {
+          "rank": 5,
+          "scale_factor": 2.9495,
+          "esm_event_id": "GR-1995-0047",
+          "network": "HI",
+          "station": "PAT1",
+          "event_time": "1995-06-15T00:15:47",
+          "Mw": 6.5,
+          "Rjb_km": 37.6,
+          "Vs30_m_s": 421.0,
+          "fm_type": "NF"
         },
         {
           "rank": 6,
@@ -5222,14 +5223,14 @@
         },
         {
           "rank": 7,
-          "scale_factor": 0.7036,
-          "esm_event_id": "GR-1981-0001",
-          "network": "HL",
-          "station": "XLCA",
-          "event_time": "1981-02-24T20:53:38",
-          "Mw": 6.6,
-          "Rjb_km": 8.1,
-          "Vs30_m_s": 364.0,
+          "scale_factor": 0.2399,
+          "esm_event_id": "TK-1999-0415",
+          "network": "TK",
+          "station": "1401",
+          "event_time": "1999-11-12T16:57:22",
+          "Mw": 7.2,
+          "Rjb_km": 24.9,
+          "Vs30_m_s": 314.0,
           "fm_type": "nan"
         }
       ],
@@ -5242,7 +5243,7 @@
         "ESHM20": "Danciu et al. (2024), NHESS 24:3049\u20133073",
         "algorithm": "Baker & Lee (2018) / Jayaram, Lin & Baker (2011)"
       },
-      "_wall_seconds": 21.8
+      "_wall_seconds": 30.4
     }
   },
   "summary_table": [
@@ -5283,15 +5284,15 @@
       "rs_filters_stage": 0,
       "rs_n_records": 7,
       "rs_n_unique_events": 6,
-      "rs_selected_M_mean": 6.443,
-      "rs_selected_M_std": 0.129,
-      "rs_selected_R_km_mean": 21.871,
-      "rs_selected_R_km_std": 11.859,
-      "rs_selected_Vs30_mean": 366.857,
+      "rs_selected_M_mean": 6.5,
+      "rs_selected_M_std": 0.141,
+      "rs_selected_R_km_mean": 21.057,
+      "rs_selected_R_km_std": 11.844,
+      "rs_selected_Vs30_mean": 366.429,
       "rs_max_scale_factor": 0.847,
-      "rs_mean_scale_factor": 0.485,
-      "rs_mean_error_norm": 0.29984,
-      "rs_std_error_norm": 0.22276,
+      "rs_mean_scale_factor": 0.508,
+      "rs_mean_error_norm": 0.24305,
+      "rs_std_error_norm": 0.25522,
       "rs_pool_pre_filter": 1239,
       "rs_pool_post_filter": 52,
       "rs_per_event_cap": 2
@@ -5662,16 +5663,16 @@
       "rs_disagg_R_km_mode": 30.0,
       "rs_filters_stage": 0,
       "rs_n_records": 7,
-      "rs_n_unique_events": 7,
-      "rs_selected_M_mean": 6.657,
-      "rs_selected_M_std": 0.199,
-      "rs_selected_R_km_mean": 18.8,
-      "rs_selected_R_km_std": 14.53,
-      "rs_selected_Vs30_mean": 375.571,
+      "rs_n_unique_events": 6,
+      "rs_selected_M_mean": 6.871,
+      "rs_selected_M_std": 0.225,
+      "rs_selected_R_km_mean": 22.843,
+      "rs_selected_R_km_std": 14.214,
+      "rs_selected_Vs30_mean": 370.714,
       "rs_max_scale_factor": 2.95,
       "rs_mean_scale_factor": 1.44,
-      "rs_mean_error_norm": 0.36601,
-      "rs_std_error_norm": 0.2719,
+      "rs_mean_error_norm": 0.29939,
+      "rs_std_error_norm": 0.31102,
       "rs_pool_pre_filter": 1052,
       "rs_pool_post_filter": 67,
       "rs_per_event_cap": 2

@@ -54,6 +54,7 @@ class HazardRequest:
     n_asm:          Optional[int] = None
     n_fsm:          Optional[int] = None
     gmpe_mode:      Optional[str] = None
+    gmpe_override:  Optional[object] = None   # dict | str | Path
     progress_fn:    Optional[Callable] = None
     engine_name:    Optional[str]      = None
 
@@ -107,12 +108,13 @@ class ClassicalPSHAEngine(HazardEngine):
         from psha_engine import run_fast
         hcurves, n_used, n_total = run_fast(
             request.lat, request.lon,
-            vs30        = request.vs30,
-            imts        = request.imts,
-            progress_fn = request.progress_fn,
-            n_asm       = request.n_asm,
-            n_fsm       = request.n_fsm,
-            gmpe_mode   = request.gmpe_mode,
+            vs30          = request.vs30,
+            imts          = request.imts,
+            progress_fn   = request.progress_fn,
+            n_asm         = request.n_asm,
+            n_fsm         = request.n_fsm,
+            gmpe_mode     = request.gmpe_mode,
+            gmpe_override = request.gmpe_override,
         )
         return HazardResult(
             hcurves    = hcurves,
@@ -285,6 +287,7 @@ class HazardKernel:
         n_asm:          Optional[int] = None,
         n_fsm:          Optional[int] = None,
         gmpe_mode:      Optional[str] = None,
+        gmpe_override:  Optional[object] = None,
         progress_fn:    Optional[Callable] = None,
         engine_name:    Optional[str]      = None,
         use_cache:      bool               = True,
@@ -311,11 +314,20 @@ class HazardKernel:
 
         # The cache key must include every scientific knob that can change the
         # result (n_asm, n_fsm, gmpe_mode). The L0/L1 stores hash these into
-        # their lookup keys via the explicit fields below.
+        # their lookup keys via the explicit fields below. A user-supplied
+        # GMPE override is reduced to a content digest so distinct overrides
+        # don't collide.
+        gmpe_override_digest = None
+        if gmpe_override is not None:
+            import hashlib
+            gmpe_override_digest = hashlib.sha1(
+                repr(gmpe_override).encode("utf-8", errors="replace")
+            ).hexdigest()[:12]
         cache_knobs = {
-            "n_asm"    : n_asm,
-            "n_fsm"    : n_fsm,
-            "gmpe_mode": str(gmpe_mode) if gmpe_mode is not None else None,
+            "n_asm"        : n_asm,
+            "n_fsm"        : n_fsm,
+            "gmpe_mode"    : str(gmpe_mode) if gmpe_mode is not None else None,
+            "gmpe_override": gmpe_override_digest,
         }
 
         if use_cache:
@@ -361,6 +373,7 @@ class HazardKernel:
         request = HazardRequest(
             lat=lat, lon=lon, vs30=vs30, imts=imts,
             n_asm=n_asm, n_fsm=n_fsm, gmpe_mode=gmpe_mode,
+            gmpe_override=gmpe_override,
             progress_fn=progress_fn, engine_name=engine_name,
         )
         result = engine.compute_hcurves(request)

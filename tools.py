@@ -128,10 +128,11 @@ def _hcurves_result(lat, lon, vs30, imts, args):
     """
     return kernel.compute_hazard_curve(
         lat, lon, vs30=vs30, imts=imts,
-        progress_fn = args.get("_progress"),
-        n_asm       = args.get("n_asm"),
-        n_fsm       = args.get("n_fsm"),
-        gmpe_mode   = args.get("gmpe_mode"),
+        progress_fn   = args.get("_progress"),
+        n_asm         = args.get("n_asm"),
+        n_fsm         = args.get("n_fsm"),
+        gmpe_mode     = args.get("gmpe_mode"),
+        gmpe_override = args.get("gmpe_override"),
     )
 
 
@@ -165,7 +166,8 @@ def _tstar_from_taxonomy(taxonomy: str):
 
 
 def _ductility_note(taxonomy: str):
-    if "LFINF" in taxonomy or ("LWAL" in taxonomy and "DNO" in taxonomy):
+    if ("LFINF" in taxonomy and any(c in taxonomy for c in ("CDN", "CDL"))) \
+       or ("LWAL" in taxonomy and "DNO" in taxonomy):
         return (
             "This building class (LFINF = low-ductility infill frame, or URM DNO = "
             "unreinforced masonry with no seismic design) represents pre-code or "
@@ -191,6 +193,86 @@ def _source_model_summary(n_used: int, n_total: int) -> dict:
             "Deep/Interface ≤ 500 km | Volcanic ≤ 100 km"),
         "logic_tree_mode": lt_desc,
     }
+
+
+# ---------------------------------------------------------------------------
+# Plot-emit helper: wires a generated PNG into (a) on-disk save (per prefs),
+# (b) the session report (per auto_report), and (c) the MCP response inline
+# images (per inline_image). Compute tools call this once per artefact.
+# ---------------------------------------------------------------------------
+import base64 as _b64
+
+
+def _site_label(result: dict) -> str:
+    """Human-readable site label for the report grouping key."""
+    city = result.get("city") or result.get("site_name") or ""
+    lat = result.get("latitude")
+    lon = result.get("longitude")
+    if lat is not None and lon is not None:
+        return f"{city} ({float(lat):.3f}N, {float(lon):.3f}E)".strip()
+    return city or "(unknown site)"
+
+
+def _sa_dict_to_list(sa_g: dict, periods=None):
+    """Extract SA values in canonical [PGA, *SA_PERIODS] order from any of
+    the dict key conventions used in this codebase:
+        compute_spectrum:   {"PGA": v, "T=0.05s": v, "T=0.1s": v, ...}
+        compute_uhs/cms:    {"PGA": v, "SA(0.05s)": v, "SA(0.1s)": v, ...}
+    Missing keys default to 0.0.
+    """
+    Ts = list(periods) if periods is not None else list(SA_PERIODS)
+    out = [float(sa_g.get("PGA", 0.0))]
+    for T in Ts:
+        v = sa_g.get(f"SA({T}s)")
+        if v is None:
+            v = sa_g.get(f"T={T}s")
+        out.append(float(v) if v is not None else 0.0)
+    return out
+
+
+def _emit_plot(result: dict,
+               *,
+               kind: str,
+               title: str,
+               plot_fn,
+               plot_kwargs: dict | None = None,
+               summary_for_report: dict | None = None,
+               interpretation: str = "") -> None:
+    """Generate a plot via ``plot_fn(**plot_kwargs)`` and attach it to ``result``.
+
+    The plot function must return ``(png_bytes, meta_dict)``. The PNG is
+    base64-encoded into ``result['_mcp_images']`` if inline_image is True,
+    and appended to the SessionReport if auto_report is True. The saved
+    file path (if any) is mirrored into ``result['plot_saved_path']``.
+
+    All compute tools should call this AFTER they've built the JSON
+    summary so the report's interpretation can reference the numbers.
+    """
+    try:
+        from session_prefs import get_prefs
+        import report as _report
+        prefs = get_prefs()
+        png, meta = plot_fn(**(plot_kwargs or {}))
+        if meta.get("saved_path"):
+            result["plot_saved_path"] = meta["saved_path"]
+        if prefs.inline_image:
+            result.setdefault("_mcp_images", []).append({
+                "data": _b64.b64encode(png).decode("ascii"),
+                "mime": "image/png",
+            })
+        _report.add_entry(
+            site=_site_label(result),
+            kind=kind,
+            title=title,
+            summary=summary_for_report or {k: v for k, v in result.items()
+                                            if not k.startswith("_") and k != "plot_saved_path"},
+            plot_png=png,
+            table=meta.get("table"),
+            interpretation=interpretation,
+        )
+    except Exception as e:
+        # Never let a plotting failure break the underlying computation.
+        logger.warning("plot emit (%s) skipped: %s", kind, e)
 
 
 # Tools
@@ -232,8 +314,8 @@ def tool_compute_hazard(args):
 
     # Cache-friendly: always compute SA alongside PGA. The extra SA curves
     # cost ~25% more on the first PSHA but let subsequent compute_uhs,
-    # compute_cms, design_spectrum, select_records, compute_sensitivity
-    # hit the L0/L1 cache instead of re-running PSHA.
+    # compute_cms, design_spectrum, and select_records hit the L0/L1
+    # cache instead of re-running PSHA.
     imts     = ["PGA", "SA"] + (["PGV"] if incl_pgv else [])
 
     logger.info(f"compute_hazard {site_name} Tr={rp} vs30={site_vs30}")
@@ -285,6 +367,33 @@ def tool_compute_hazard(args):
             result["surface"]["PGV_cm_s"] = round(pgv_surf, 3)
     else:
         result["surface"] = {"note": f"site_vs30={site_vs30} ≈ bedrock — bedrock result applies"}
+
+    # --- Plot: PGA hazard curve at bedrock ---
+    try:
+        from plotting import plot_hazard_curve
+        pga_rates_b = hc_rock.get(str(PGA()))
+        if pga_rates_b is not None:
+            _emit_plot(
+                result,
+                kind="hazard_curve",
+                title=f"Hazard curve PGA — Tr={int(rp)} yr",
+                plot_fn=plot_hazard_curve,
+                plot_kwargs=dict(
+                    iml=list(PGA_LEVELS),
+                    rates=list(pga_rates_b),
+                    im_label="PGA  [g]",
+                    city=site_name,
+                    return_period=rp,
+                    iml_at_rp=float(pga_rock),
+                    filename=f"hazcurve_PGA_{site_name.split(',')[0].strip().replace(' ', '_')}_Tr{int(rp)}.png",
+                ),
+                interpretation=(
+                    f"Bedrock PGA at Tr={int(rp)} yr ≈ {pga_rock:.3f} g  "
+                    f"({pga_rock*980.665:.1f} cm/s²)."
+                ),
+            )
+    except Exception as e:
+        logger.warning("compute_hazard: plot emit skipped: %s", e)
 
     return result
 
@@ -362,6 +471,29 @@ def tool_compute_uhs(args):
     else:
         result["surface"] = {"note": f"site_vs30={site_vs30} ≈ bedrock — bedrock result applies"}
 
+    # --- Plot: UHS (uses bedrock SA values) ---
+    try:
+        from plotting import plot_uhs
+        T_list = [0.0] + list(SA_PERIODS)
+        sa_list = [sa_rock["PGA"]] + [sa_rock[f"SA({T}s)"] for T in SA_PERIODS]
+        _emit_plot(
+            result,
+            kind="uhs",
+            title=f"UHS bedrock — Tr={int(rp)} yr",
+            plot_fn=plot_uhs,
+            plot_kwargs=dict(
+                periods=T_list, sa_uhs_g=sa_list,
+                city=site_name, return_period=rp, vs30=VS30_BEDROCK,
+                filename=f"uhs_{site_name.split(',')[0].strip().replace(' ', '_')}_Tr{int(rp)}.png",
+            ),
+            interpretation=(
+                f"Uniform hazard spectrum at bedrock (Vs30 = {VS30_BEDROCK:.0f} m/s) "
+                f"for {int(rp)}-yr return period."
+            ),
+        )
+    except Exception as e:
+        logger.warning("compute_uhs: plot emit skipped: %s", e)
+
     return result
 
 
@@ -431,6 +563,39 @@ def tool_compute_spectrum(args):
             result["surface_error"] = str(e)
     else:
         result["surface"] = {"note": "site_vs30 ≈ bedrock — bedrock applies"}
+
+    # --- Plot ---
+    try:
+        from plotting import plot_spectrum
+        T_list = [0.0] + list(SA_PERIODS)
+        sa_rock_list = [result["bedrock"]["SA_g"]["PGA"]] + [
+            result["bedrock"]["SA_g"][f"T={T}s"] for T in SA_PERIODS
+        ]
+        sa_surf_list = None
+        if "SA_g" in result.get("surface", {}):
+            sa_surf_list = [result["surface"]["SA_g"]["PGA"]] + [
+                result["surface"]["SA_g"][f"T={T}s"] for T in SA_PERIODS
+            ]
+        _emit_plot(
+            result,
+            kind="spectrum",
+            title=f"Response spectrum — Tr={int(rp)} yr",
+            plot_fn=plot_spectrum,
+            plot_kwargs=dict(
+                periods=T_list,
+                sa_bedrock_g=sa_rock_list,
+                sa_surface_g=sa_surf_list,
+                city=site_name, return_period=rp,
+                vs30_bedrock=VS30_BEDROCK, vs30_surface=site_vs30,
+                filename=f"spectrum_{site_name.split(',')[0].strip().replace(' ', '_')}_Tr{int(rp)}.png",
+            ),
+            interpretation=(
+                f"Bedrock PGA = {sa_rock_list[0]:.3f} g; "
+                f"peak SA at T=0.1 s ≈ {sa_rock_list[2]:.3f} g."
+            ),
+        )
+    except Exception as e:
+        logger.warning("compute_spectrum: plot emit skipped: %s", e)
 
     return result
 
@@ -507,7 +672,7 @@ def tool_compute_cms(args):
         logger.error(f"CMS computation failed: {e}", exc_info=True)
         return {"success": False, "error": f"CMS computation failed: {e}"}
 
-    return {
+    result = {
         "success"                 : True,
         "city"                    : site_name,
         "latitude"                : round(lat, 4),
@@ -546,30 +711,94 @@ def tool_compute_cms(args):
         ),
     }
 
+    # --- Plot: CMS + UHS overlay ---
+    try:
+        from plotting import plot_cms
+        # CMS / UHS dicts use keys like 'PGA', 'SA(0.05s)', ... — flatten to lists
+        all_periods = [0.0] + list(SA_PERIODS)
+        def _key(T): return "PGA" if T == 0.0 else f"SA({T}s)"
+        cms_vals = [cms_result["CMS_Sa_g"][_key(T)] for T in all_periods]
+        sig_vals = [cms_result["CMS_conditional_sigma"][_key(T)] for T in all_periods]
+        uhs_vals = [cms_result["UHS_Sa_g"][_key(T)] for T in all_periods]
+        _emit_plot(
+            result,
+            kind="cms",
+            title=f"CMS at T*={T_star}s — Tr={int(rp)} yr",
+            plot_fn=plot_cms,
+            plot_kwargs=dict(
+                periods=all_periods, cms_sa_g=cms_vals, cms_sigma=sig_vals,
+                uhs_sa_g=uhs_vals, T_star=T_star, city=site_name,
+                return_period=rp,
+                filename=f"cms_{site_name.split(',')[0].strip().replace(' ', '_')}_T{T_star}_Tr{int(rp)}.png",
+            ),
+            interpretation=(
+                f"CMS conditioned on SA({T_star}s) = {cms_result['target_Sa_g']:.3f} g. "
+                f"Use CMS as the target spectrum for NLTHA; UHS overlay is shown for "
+                f"reference (UHS is typically conservative at periods away from T*)."
+            ),
+        )
+    except Exception as e:
+        logger.warning("compute_cms: plot emit skipped: %s", e)
+
+    return result
+
 
 def tool_compute_fragility(args):
     building  = args.get("building_type", "RC_mid_rise")
     taxonomy  = resolve_taxonomy(building)
     n_points  = int(args.get("n_points", 50))
     try:
-        result = compute_fragility_curve(taxonomy, n_points=n_points)
+        fr_result = compute_fragility_curve(taxonomy, n_points=n_points)
     except Exception as e:
         return {"success": False, "error": f"Fragility computation failed: {e}"}
-    return {
+    out = {
         "success"            : True,
         "building_type"      : building,
         "taxonomy_GEM"       : taxonomy,
-        "imt"                : result["imt"],
+        "imt"                : fr_result["imt"],
         "fragility_model"    : "ESRM20 (Romão et al. 2021, Crowley et al. 2021)",
         "convention"         : "P(DS≥ds|IML=x) = Φ(ln(x/median)/beta)",
-        "params"             : result["params"],
-        "n_points"           : len(result["imls"]),
-        "imls_g"             : [round(v, 5) for v in result["imls"]],
-        "P_exceed_slight"    : [round(v, 4) for v in result["P_exceed"]["slight"]],
-        "P_exceed_moderate"  : [round(v, 4) for v in result["P_exceed"]["moderate"]],
-        "P_exceed_extensive" : [round(v, 4) for v in result["P_exceed"]["extensive"]],
-        "P_exceed_complete"  : [round(v, 4) for v in result["P_exceed"]["complete"]],
+        "params"             : fr_result["params"],
+        "n_points"           : len(fr_result["imls"]),
+        "imls_g"             : [round(v, 5) for v in fr_result["imls"]],
+        "P_exceed_slight"    : [round(v, 4) for v in fr_result["P_exceed"]["slight"]],
+        "P_exceed_moderate"  : [round(v, 4) for v in fr_result["P_exceed"]["moderate"]],
+        "P_exceed_extensive" : [round(v, 4) for v in fr_result["P_exceed"]["extensive"]],
+        "P_exceed_complete"  : [round(v, 4) for v in fr_result["P_exceed"]["complete"]],
     }
+
+    # --- Plot: 4-line fragility curves ---
+    try:
+        from plotting import plot_fragility
+        # Fragility is site-independent — group under a fixed pseudo-site
+        # so multiple buildings cluster together in the HTML report.
+        out["site_name"] = "Fragility models (site-independent)"
+        _emit_plot(
+            out,
+            kind="fragility",
+            title=f"Fragility — {building}",
+            plot_fn=plot_fragility,
+            plot_kwargs=dict(
+                imls=fr_result["imls"],
+                p_exceed=fr_result["P_exceed"],
+                im_label=f"{fr_result['imt']}  [g]",
+                building=building,
+                filename=f"frag_{building.replace(' ','_')}.png",
+            ),
+            interpretation=(
+                "Fragility curves give the conditional probability of exceeding "
+                "each damage state at a given IM level. Medians (g): "
+                + ", ".join(f"{ds}={fr_result['params'][ds]['median_g']:.3f}"
+                            for ds in ('slight','moderate','extensive','complete')
+                            if ds in fr_result['params'])
+                + "."
+            ),
+        )
+        out.pop("site_name", None)
+    except Exception as e:
+        logger.warning("compute_fragility: plot emit skipped: %s", e)
+
+    return out
 
 
 def tool_compute_damage(args):
@@ -631,6 +860,50 @@ def tool_compute_damage(args):
     }
     if duct_note:
         out["vulnerability_note"] = duct_note
+
+    # --- Plot: damage-state probabilities ---
+    try:
+        from plotting import plot_damage
+        # 'damage' typically carries P_in_state per DS — extract the dict
+        probs = None
+        for key in ("P_in_state", "damage_state_probs", "P_DS"):
+            if key in damage and isinstance(damage[key], dict):
+                probs = damage[key]
+                break
+        if probs is None:
+            # fallback: build from P_exceed by differencing
+            pex = damage.get("P_exceed") or {}
+            if isinstance(pex, dict):
+                slight    = float(pex.get("slight", 0))
+                moderate  = float(pex.get("moderate", 0))
+                extensive = float(pex.get("extensive", 0))
+                complete  = float(pex.get("complete", 0))
+                probs = {
+                    "no_damage": max(0.0, 1 - slight),
+                    "slight"   : max(0.0, slight - moderate),
+                    "moderate" : max(0.0, moderate - extensive),
+                    "extensive": max(0.0, extensive - complete),
+                    "complete" : complete,
+                }
+        if probs:
+            _emit_plot(
+                out,
+                kind="damage",
+                title=f"Damage probs — {building} @ Tr={int(rp)} yr",
+                plot_fn=plot_damage,
+                plot_kwargs=dict(
+                    probs=probs, building=building, city=site_name,
+                    filename=f"damage_{building.replace(' ','_')}_{site_name.split(',')[0].strip().replace(' ', '_')}_Tr{int(rp)}.png",
+                ),
+                interpretation=(
+                    f"Damage-state probabilities for {building} at {site_name}, "
+                    f"Tr={int(rp)} yr. "
+                    f"P(complete) = {probs.get('complete', 0):.3f}."
+                ),
+            )
+    except Exception as e:
+        logger.warning("compute_damage: plot emit skipped: %s", e)
+
     return out
 
 
@@ -733,6 +1006,41 @@ def tool_compute_risk(args):
             k: v for k, v in exposure_cost_info.items() if k != "source"}
     if duct_note:
         out["vulnerability_note"] = duct_note
+
+    # --- Plot: AAL contribution by return period (loss ratio per Tr) ---
+    try:
+        from plotting import plot_bar
+        rp_losses = risk.get("return_period_losses", {})
+        if rp_losses:
+            rps_sorted = sorted(rp_losses, key=lambda r: int(r))
+            labels = [f"{r}yr" for r in rps_sorted]
+            # try a few likely keys for the loss ratio at each RP
+            vals = []
+            for r in rps_sorted:
+                d = rp_losses[r] or {}
+                v = (d.get("loss_ratio") or d.get("loss")
+                     or d.get("expected_loss_ratio") or 0.0)
+                vals.append(float(v) if v is not None else 0.0)
+            _emit_plot(
+                out,
+                kind="risk_rp",
+                title=f"Loss ratio by return period — {building}",
+                plot_fn=plot_bar,
+                plot_kwargs=dict(
+                    labels=labels, values=vals,
+                    y_label="Loss ratio",
+                    value_fmt="{:.3%}",
+                    title=f"Loss by Tr — {building} @ {site_name}",
+                    filename=f"risk_rp_{building.replace(' ','_')}_{site_name.split(',')[0].strip().replace(' ', '_')}.png",
+                ),
+                interpretation=(
+                    f"AAL = {risk.get('AAL_ratio', 0):.4%} of replacement value per year. "
+                    f"Bars show expected loss ratio at each return period."
+                ),
+            )
+    except Exception as e:
+        logger.warning("compute_risk: plot emit skipped: %s", e)
+
     return out
 
 
@@ -826,27 +1134,294 @@ def tool_get_city_exposure(args):
                 "taxonomy_GEM" : taxonomy,
                 **cost_info,
             }
+
+    # --- Plot: building inventory by occupancy / macro-taxonomy ---
+    try:
+        from plotting import plot_bar
+        by_occ = result.get("by_occupancy") or {}
+        if by_occ:
+            occs = sorted(by_occ.keys())
+            bldg_counts = []
+            for occ in occs:
+                info = by_occ[occ] or {}
+                bldg_counts.append(float(info.get("buildings", 0) or 0))
+            _emit_plot(
+                result, kind="exposure_by_occupancy",
+                title=f"Buildings by occupancy — {site_name}",
+                plot_fn=plot_bar,
+                plot_kwargs=dict(
+                    labels=occs, values=bldg_counts,
+                    y_label="Number of buildings",
+                    value_fmt="{:.0f}",
+                    title=f"Inventory @ {site_name} (R≤{radius:.0f} km)",
+                    filename=f"exposure_occ_{site_name.replace(' ', '_')}.png",
+                ),
+                interpretation=(
+                    f"Building inventory within {radius:.0f} km of {site_name} "
+                    f"by occupancy class (ESRM20)."
+                ),
+            )
+        # Macro-taxonomy bar (top 8) as a second view
+        by_mac = result.get("by_macro_taxonomy") or {}
+        if by_mac:
+            items = []
+            for mac, info in by_mac.items():
+                if isinstance(info, dict):
+                    items.append((mac, float(info.get("buildings", 0) or 0)))
+            items.sort(key=lambda t: t[1], reverse=True)
+            items = items[:8]
+            if items:
+                _emit_plot(
+                    result, kind="exposure_by_macro",
+                    title=f"Buildings by macro-taxonomy — {site_name}",
+                    plot_fn=plot_bar,
+                    plot_kwargs=dict(
+                        labels=[t[0] for t in items],
+                        values=[t[1] for t in items],
+                        y_label="Number of buildings",
+                        value_fmt="{:.0f}",
+                        title=f"Top 8 macro-taxonomies @ {site_name}",
+                        filename=f"exposure_macro_{site_name.replace(' ', '_')}.png",
+                    ),
+                    interpretation=(
+                        f"Top 8 ESRM20 macro-taxonomies by building count "
+                        f"within {radius:.0f} km of {site_name}."
+                    ),
+                )
+    except Exception as e:
+        logger.warning("get_city_exposure: plot emit skipped: %s", e)
+
     return result
 
 
 def tool_design_spectrum(args):
-    """Engineering design spectrum workflow (city + EC8 class → spectrum + CMS)."""
-    return domain.design_spectrum(args)
+    """Engineering design spectrum workflow (city + EC8 class → spectrum + CMS).
+    Emits a 3-curve plot: bedrock spectrum + site-amplified design spectrum
+    + (optional) CMS overlay with ±σ envelope."""
+    out = domain.design_spectrum(args)
+    if not out.get("success"):
+        return out
+
+    try:
+        from plotting import plot_cms, plot_spectrum
+        rp = float(args.get("return_period", 475))
+        T_list = [0.0] + list(SA_PERIODS)
+        sa_rock = _sa_dict_to_list(out["bedrock_spectrum"]["SA_g"])
+        sa_site = _sa_dict_to_list(out["design_spectrum"]["SA_g"])
+        site_name = out.get("city", "site")
+        vs30_site = out["design_spectrum"]["Vs30_m_s"]
+        cms = out.get("conditional_mean_spectrum") or {}
+
+        if cms:
+            cms_vals = _sa_dict_to_list(cms.get("CMS_Sa_g", {}))
+            sig_vals = _sa_dict_to_list(cms.get("CMS_conditional_sigma", {}))
+            _emit_plot(
+                out, kind="design_spectrum",
+                title=f"Design spectrum + CMS — Tr={int(rp)} yr",
+                plot_fn=plot_cms,
+                plot_kwargs=dict(
+                    periods=T_list, cms_sa_g=cms_vals, cms_sigma=sig_vals,
+                    uhs_sa_g=sa_site, T_star=float(cms.get("conditioning_period_s", 1.0)),
+                    city=site_name, return_period=rp,
+                    filename=f"design_cms_{site_name.replace(' ', '_')}_Tr{int(rp)}.png",
+                ),
+                interpretation=(
+                    f"EC8 site class {out['site_characterisation']['EC8_site_class']} "
+                    f"(Vs30={vs30_site:.0f} m/s). Design spectrum (UHS at Tr={int(rp)} yr) "
+                    f"vs CMS conditioned at T*={cms.get('conditioning_period_s')}s."
+                ),
+            )
+        else:
+            _emit_plot(
+                out, kind="design_spectrum",
+                title=f"Design spectrum — Tr={int(rp)} yr",
+                plot_fn=plot_spectrum,
+                plot_kwargs=dict(
+                    periods=T_list, sa_bedrock_g=sa_rock,
+                    sa_surface_g=sa_site, city=site_name,
+                    return_period=rp, vs30_bedrock=VS30_BEDROCK,
+                    vs30_surface=vs30_site,
+                    filename=f"design_{site_name.replace(' ', '_')}_Tr{int(rp)}.png",
+                ),
+                interpretation=(
+                    f"Bedrock reference (Vs30={VS30_BEDROCK:.0f}) vs site-amplified "
+                    f"design spectrum (Vs30={vs30_site:.0f}) at Tr={int(rp)} yr."
+                ),
+            )
+    except Exception as e:
+        logger.warning("design_spectrum: plot emit skipped: %s", e)
+    return out
 
 
 def tool_estimate_loss(args):
-    """Risk assessment workflow (city + building + value → AAL + damage)."""
-    return domain.estimate_loss(args)
+    """Risk assessment workflow (city + building + value → AAL + damage).
+    Emits two plots: damage state probs at design Tr + AAL contribution by Tr."""
+    out = domain.estimate_loss(args)
+    if not out.get("success"):
+        return out
+
+    try:
+        from plotting import plot_damage, plot_bar
+        site_name = out.get("city", "site")
+        building  = out.get("building_type", "building")
+
+        # 1) Damage probabilities at design return period
+        dmg = out.get("damage_at_design_return_period") or {}
+        probs = dmg.get("P_in_state") or dmg.get("damage_state_probs")
+        if probs:
+            rp_design = dmg.get("return_period_yr", args.get("return_period", 475))
+            _emit_plot(
+                out, kind="damage",
+                title=f"Damage probs — {building} @ Tr={int(rp_design)} yr",
+                plot_fn=plot_damage,
+                plot_kwargs=dict(
+                    probs=probs, building=building, city=site_name,
+                    filename=f"loss_damage_{building.replace(' ','_')}_{site_name.replace(' ', '_')}.png",
+                ),
+                interpretation=(
+                    f"Damage-state probabilities for {building} at {site_name}, "
+                    f"design Tr={int(rp_design)} yr."
+                ),
+            )
+
+        # 2) Loss ratio at multiple return periods (if available)
+        rp_losses = out.get("return_period_losses") or {}
+        if rp_losses:
+            rp_keys = sorted(rp_losses, key=lambda r: int(str(r).rstrip("yr")))
+            labels  = [str(r) for r in rp_keys]
+            vals    = []
+            for r in rp_keys:
+                d = rp_losses[r] or {}
+                v = (d.get("loss_ratio") or d.get("loss")
+                     or d.get("expected_loss_ratio") or 0.0)
+                vals.append(float(v) if v is not None else 0.0)
+            aal_pct = float(out.get("annual_average_loss", {}).get("AAL_loss_ratio", 0))
+            _emit_plot(
+                out, kind="risk_rp",
+                title=f"Loss ratio by return period — {building}",
+                plot_fn=plot_bar,
+                plot_kwargs=dict(
+                    labels=labels, values=vals,
+                    y_label="Loss ratio",
+                    value_fmt="{:.3%}",
+                    title=f"Loss by Tr — {building} @ {site_name}",
+                    filename=f"loss_rp_{building.replace(' ','_')}_{site_name.replace(' ', '_')}.png",
+                ),
+                interpretation=(
+                    f"AAL = {aal_pct:.4%} of replacement value per year. "
+                    f"Bars show expected loss ratio at each return period."
+                ),
+            )
+    except Exception as e:
+        logger.warning("estimate_loss: plot emit skipped: %s", e)
+    return out
 
 
 def tool_evaluate_retrofit(args):
-    """Retrofit evaluation (before/after building → risk reduction + annual benefit)."""
-    return domain.evaluate_retrofit(args)
+    """Retrofit evaluation (before/after building → risk reduction + annual benefit).
+    Emits a side-by-side bar comparing baseline vs retrofitted AAL."""
+    out = domain.evaluate_retrofit(args)
+    if not out.get("success"):
+        return out
+    try:
+        from plotting import plot_bar
+        site_name = out.get("city", "site")
+        base_t    = out.get("baseline_building", "baseline")
+        retro_t   = out.get("retrofitted_building", "retrofitted")
+        aal_base  = float(out.get("AAL_baseline_ratio", 0))
+        aal_retro = float(out.get("AAL_retrofitted_ratio", 0))
+        red_pct   = out.get("AAL_reduction_pct")
+        _emit_plot(
+            out, kind="retrofit",
+            title=f"Retrofit AAL comparison — {site_name}",
+            plot_fn=plot_bar,
+            plot_kwargs=dict(
+                labels=[f"baseline\n{base_t}", f"retrofitted\n{retro_t}"],
+                values=[aal_base, aal_retro],
+                y_label="AAL (loss ratio per year)",
+                value_fmt="{:.4%}",
+                group_colors=[0, 3],   # contrast baseline vs retrofitted
+                title=f"AAL before/after retrofit — {site_name}",
+                filename=f"retrofit_{site_name.replace(' ', '_')}.png",
+            ),
+            interpretation=(
+                f"Retrofit from '{base_t}' to '{retro_t}' "
+                f"reduces AAL by {red_pct}%."
+                + (f" Annual benefit: {out.get('annual_benefit_currency'):.2f}."
+                   if out.get('annual_benefit_currency') is not None else "")
+            ),
+        )
+    except Exception as e:
+        logger.warning("evaluate_retrofit: plot emit skipped: %s", e)
+    return out
 
 
 def tool_compute_scenario(args):
-    """Scenario earthquake assessment (M + R + Vs30 → spectrum + damage)."""
-    return domain.scenario_assessment(args)
+    """Scenario earthquake assessment (M + R + Vs30 → spectrum + damage).
+    Emits a scenario spectrum (median ± σ) plot and a damage bar."""
+    out = domain.scenario_assessment(args)
+    if not out.get("success"):
+        return out
+    try:
+        from plotting import plot_scenario_spectrum, plot_damage
+        gm = out.get("ground_motion") or {}
+        scen = out.get("scenario") or {}
+        building = out.get("building_type", "building")
+
+        # Provide a synthetic site label for the report
+        out["site_name"] = (
+            f"Scenario M{scen.get('magnitude','?')} "
+            f"R={scen.get('distance_km','?')} km"
+        )
+
+        med = gm.get("median_Sa_g") or {}
+        p1  = gm.get("plus1sigma_Sa_g") or {}
+        m1  = gm.get("minus1sigma_Sa_g") or {}
+        if med:
+            T_list  = [0.0] + list(SA_PERIODS)
+            sa_med  = _sa_dict_to_list(med)
+            sa_p1   = _sa_dict_to_list(p1) if p1 else None
+            sa_m1   = _sa_dict_to_list(m1) if m1 else None
+            _emit_plot(
+                out, kind="scenario_spectrum",
+                title=f"Scenario M{scen.get('magnitude')} @ R={scen.get('distance_km')}km",
+                plot_fn=plot_scenario_spectrum,
+                plot_kwargs=dict(
+                    periods=T_list, sa_median=sa_med,
+                    sa_p1sigma=sa_p1, sa_m1sigma=sa_m1,
+                    magnitude=float(scen.get("magnitude", 0)),
+                    distance_km=float(scen.get("distance_km", 0)),
+                    vs30=float(scen.get("vs30_m_s", 0)),
+                    filename=f"scenario_M{scen.get('magnitude')}_R{scen.get('distance_km')}.png",
+                ),
+                interpretation=(
+                    f"Scenario GMPE spectrum for M{scen.get('magnitude')}, "
+                    f"R={scen.get('distance_km')} km, "
+                    f"Vs30={scen.get('vs30_m_s')} m/s (EC8 site "
+                    f"{scen.get('EC8_site_class')})."
+                ),
+            )
+
+        # Damage at the median ground motion
+        dmg_med = out.get("damage_median_GM") or {}
+        probs = dmg_med.get("P_in_state") or dmg_med.get("damage_state_probs")
+        if probs:
+            _emit_plot(
+                out, kind="damage",
+                title=f"Damage at median GM — {building}",
+                plot_fn=plot_damage,
+                plot_kwargs=dict(
+                    probs=probs, building=building, city=out["site_name"],
+                    filename=f"scenario_damage_{building.replace(' ','_')}_M{scen.get('magnitude')}.png",
+                ),
+                interpretation=(
+                    f"Damage probabilities for {building} under the median "
+                    f"scenario ground motion (IML = {dmg_med.get('iml_g', 0):.3f} g)."
+                ),
+            )
+    except Exception as e:
+        logger.warning("compute_scenario: plot emit skipped: %s", e)
+    return out
 
 
 def tool_cache_stats(args):
@@ -923,22 +1498,6 @@ def tool_session_store_clear(args):
             "Next hazard call will recompute or fall through to L1/L2 cache."
         ),
     }
-
-
-# ---------------------------------------------------------------------------
-# Sensitivity / epistemic uncertainty
-# ---------------------------------------------------------------------------
-
-def tool_compute_sensitivity(args):
-    """Run a four-axis sensitivity analysis (source-model, GMPE, Vs30, building).
-
-    Returns the absolute PGA, Sa(T*) and AAL at each parameter value, the
-    relative range with respect to the baseline, and a ranking of which
-    axis dominates the variability at this site. See sensitivity.py for
-    algorithm details.
-    """
-    from sensitivity import sensitivity_analyzer
-    return sensitivity_analyzer.run(args)
 
 
 # ---------------------------------------------------------------------------
@@ -1542,16 +2101,6 @@ _TOOL_CATALOGUE = {
         "example"    : {"city": "Athens", "baseline_building": "masonry_unreinf",
                         "retrofitted_building": "RC_mid_rise"},
     },
-    "compute_sensitivity": {
-        "group"      : "workflow",
-        "one_line"   : "Tornado-style sensitivity to source-model, GMPE, Vs30, building.",
-        "when_to_use": "Quantify which epistemic axis dominates uncertainty at this site.",
-        "key_inputs" : ["city OR lat/lon", "building_type", "axes (subset of "
-                        "source_model/gmpe/vs30/building)"],
-        "outputs"    : ["PGA/SaT/AAL per axis value", "absolute & relative ranges",
-                        "dominant_axis_ranking"],
-        "example"    : {"city": "Istanbul", "building_type": "RC_mid_rise"},
-    },
     "select_records": {
         "group"      : "workflow",
         "one_line"   : "Select N ESM ground-motion records matching the CMS at T*.",
@@ -1682,3 +2231,95 @@ def tool_help(args):
             "3) estimate_loss(city, building_type)"
         ),
     }
+
+
+# ---------------------------------------------------------------------------
+# Preferences / report / GMPE help tools
+# ---------------------------------------------------------------------------
+
+def tool_set_preferences(args):
+    """Set one or more session-wide output preferences. Returns the new snapshot."""
+    from session_prefs import get_prefs, VALID_COLOR_MODES, VALID_PALETTES, VALID_PLOT_SCALES
+    accepted = {"save_to_disk", "output_dir", "inline_image", "color_mode",
+                "palette", "plot_scale", "report_format", "auto_report"}
+    updates = {k: v for k, v in args.items() if k in accepted}
+    if not updates:
+        return {"success": False,
+                "error": f"No recognised keys. Accepted: {sorted(accepted)}",
+                "valid_color_modes": list(VALID_COLOR_MODES),
+                "valid_palettes":    list(VALID_PALETTES),
+                "valid_plot_scales": list(VALID_PLOT_SCALES)}
+    try:
+        get_prefs().update(updates)
+    except (ValueError, KeyError) as e:
+        return {"success": False, "error": str(e)}
+    snapshot = get_prefs().as_dict()
+    return {"success": True,
+            "updated": list(updates),
+            "preferences": snapshot,
+            "note": (
+                "These preferences are inherited by every subsequent compute "
+                "tool call until you change them. Plots are "
+                + ("saved to disk + " if snapshot["save_to_disk"] else "")
+                + ("embedded in chat" if snapshot["inline_image"] else "omitted from chat")
+                + ".")}
+
+
+def tool_get_preferences(args):
+    """Return the current session preferences snapshot."""
+    from session_prefs import get_prefs
+    return {"success": True, "preferences": get_prefs().as_dict()}
+
+
+def tool_list_gmpes(args):
+    """Return the active GMPE logic tree at a site (or region) + the custom-
+    GMM contract. The chat agent uses this to answer 'which GMMs apply
+    here?' and 'how do I plug in my own?' without running PSHA."""
+    from user_gmpe import gmm_contract, region_gmpe_summary
+    lat = args.get("latitude")
+    lon = args.get("longitude")
+    region = args.get("region")
+    try:
+        summary = region_gmpe_summary(
+            lat=float(lat) if lat is not None else None,
+            lon=float(lon) if lon is not None else None,
+            region=str(region) if region else None,
+        )
+    except Exception as e:
+        return {"success": False, "error": f"region_gmpe_summary failed: {e}"}
+    return {
+        "success": True,
+        "active_gmpe_logic_tree": summary,
+        "custom_gmm_contract":    gmm_contract(),
+        "note": (
+            "To override one or more TRTs, pass `gmpe_override=...` on any "
+            "compute call. TRTs you don't list keep their ESHM20 defaults — "
+            "there is NO single-GMM-for-all path; overrides are always "
+            "scoped per TRT."
+        ),
+    }
+
+
+def tool_generate_report(args):
+    """Render the accumulated session report to a self-contained HTML file."""
+    from report import render_html
+    out_path = args.get("output_path") or None
+    try:
+        result = render_html(out_path)
+    except Exception as e:
+        return {"success": False, "error": f"render_html failed: {e}"}
+    result["success"] = True
+    return result
+
+
+def tool_clear_report(args):
+    """Empty the in-memory session report buffer."""
+    from report import clear
+    n = clear()
+    return {"success": True, "entries_cleared": n}
+
+
+def tool_show_report_status(args):
+    """Show what's currently queued in the session report buffer."""
+    from report import status
+    return {"success": True, **status()}

@@ -282,9 +282,11 @@ def _resolve_site_and_vs30(
     Shared helper: resolve site coordinates and Vs30 for any workflow.
 
     Vs30 policy:
-        1. Always resolve Vs30 from USGS Vs30 mosaic at (lat, lon)
-        2. Infer EC8 site class from resolved USGS Vs30
-        3. If USGS is unavailable, return an error (no hardcoded default)
+        1. If args["site_vs30"] is provided (numeric, > 0), USE IT.
+           This is the user's explicit override — needed for engineering
+           studies that require a specific site class (e.g. EC8 B/rock).
+        2. Otherwise, resolve Vs30 from USGS Vs30 mosaic at (lat, lon).
+        3. If USGS is unavailable, fall back to city DB; else error.
 
     Returns:
         (lat, lon, site_name, loc_src, vs30, site_class, error_or_None)
@@ -315,23 +317,37 @@ def _resolve_site_and_vs30(
             "Provide 'city' or 'latitude' + 'longitude'."
         )
 
-    # Resolve Vs30 / site class from USGS only.
-    vs30, vs30_src = _lookup_vs30(lat, lon)
-    if vs30 is None:
-        fb_vs30, fb_src = get_vs30_fallback(lat, lon)
-        if fb_vs30 is not None:
-            vs30 = fb_vs30
-            vs30_src = fb_src
-            logger.warning(
-                f"USGS Vs30 unavailable for {site_name} ({lat:.4f},{lon:.4f}); "
-                f"using city-DB fallback: {vs30:.0f} m/s ({vs30_src}). "
-                f"Surface hazard may be slightly approximate."
-            )
-        else:
+    # Vs30 — user override wins over USGS.
+    user_vs30 = args.get("site_vs30")
+    if user_vs30 is not None and str(user_vs30).strip() != "":
+        try:
+            vs30_user = float(user_vs30)
+        except (TypeError, ValueError):
             return lat, lon, site_name, loc_src, None, None, (
-                f"Could not resolve Vs30 for {site_name} ({lat:.4f},{lon:.4f}): "
-                f"USGS unavailable ({vs30_src}) and no city-DB entry within 0.5°."
+                f"site_vs30 must be a positive number; got {user_vs30!r}."
             )
+        if vs30_user <= 0:
+            return lat, lon, site_name, loc_src, None, None, (
+                f"site_vs30 must be > 0; got {vs30_user}."
+            )
+        vs30, vs30_src = vs30_user, f"user-specified site_vs30={vs30_user:.0f} m/s"
+    else:
+        vs30, vs30_src = _lookup_vs30(lat, lon)
+        if vs30 is None:
+            fb_vs30, fb_src = get_vs30_fallback(lat, lon)
+            if fb_vs30 is not None:
+                vs30 = fb_vs30
+                vs30_src = fb_src
+                logger.warning(
+                    f"USGS Vs30 unavailable for {site_name} ({lat:.4f},{lon:.4f}); "
+                    f"using city-DB fallback: {vs30:.0f} m/s ({vs30_src}). "
+                    f"Surface hazard may be slightly approximate."
+                )
+            else:
+                return lat, lon, site_name, loc_src, None, None, (
+                    f"Could not resolve Vs30 for {site_name} ({lat:.4f},{lon:.4f}): "
+                    f"USGS unavailable ({vs30_src}) and no city-DB entry within 0.5°."
+                )
     
     site_class = _site_class_from_vs30(vs30)
     loc_src    = f"{loc_src}; Vs30={vs30:.0f} m/s from {vs30_src}"

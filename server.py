@@ -95,7 +95,10 @@ try:
         tool_evaluate_retrofit, tool_compute_scenario,
         tool_cache_stats, tool_session_store_clear,
         tool_help, tool_get_city_exposure,
-        tool_compute_sensitivity, tool_select_records,
+        tool_select_records,
+        tool_set_preferences, tool_get_preferences,
+        tool_list_gmpes,
+        tool_generate_report, tool_clear_report, tool_show_report_status,
     )
     logger.info("All tools loaded")
 except ImportError as _e:
@@ -139,8 +142,13 @@ TOOLS = {
     "cache_stats"          : tool_cache_stats,
     "session_store_clear"  : tool_session_store_clear,
     "get_city_exposure"    : tool_get_city_exposure,
-    "compute_sensitivity"  : tool_compute_sensitivity,
     "select_records"       : tool_select_records,
+    "set_preferences"      : tool_set_preferences,
+    "get_preferences"      : tool_get_preferences,
+    "list_gmpes"           : tool_list_gmpes,
+    "generate_report"      : tool_generate_report,
+    "clear_report"         : tool_clear_report,
+    "show_report_status"   : tool_show_report_status,
     "help"                 : tool_help,
 }
 
@@ -166,6 +174,21 @@ _SITE_PROPS = {
                       "description": (
                           "GMPE selection per TRT: '1' = central branch (default), "
                           "'3' = 3-branch Gauss-Hermite weighted mean.")},
+    "gmpe_override": {
+        "description": (
+            "User-supplied GMPE logic tree that replaces the ESHM20 default for "
+            "this call. Accepts: (a) a Python dict "
+            "{trt: [{model: 'OpenQuakeGSIMClass', weight: w}, ...]} keyed by TRT "
+            "name ('Shallow Default', 'Craton', 'Subduction Interface', "
+            "'Subduction Inslab', 'Non-Subduction Deep', 'Volcanic', or an alias "
+            "such as 'active shallow crust'); (b) a path to an OpenQuake "
+            "<logicTree> XML file; or (c) the XML content as a string. Weights "
+            "are renormalised to 1.0 if needed. GSIM strings may carry "
+            "OpenQuake-style parameters in square brackets, e.g. "
+            "'KothaEtAl2020ESHM20[sigma_mu_epsilon=1.0]'. The override is "
+            "validated (TRT-name resolution + OpenQuake GSIM-class instantiation) "
+            "before any PSHA is run; bad inputs return an explicit error."),
+    },
 }
 _BUILDING_PROP = {
     "building_type": {
@@ -275,29 +298,6 @@ TOOL_SCHEMAS = [
          "radius_km" : {"type": "number"},
          "occ_types" : {"type": "string"},
          **_BUILDING_PROP}}},
-    {"name": "compute_sensitivity",
-     "description": (
-         "Tornado-style sensitivity analysis: sweeps (n_asm, n_fsm), gmpe_mode, "
-         "Vs30, and building taxonomy around a baseline and returns the relative "
-         "range of PGA, Sa(T*) and AAL. Ranks axes by dominance. Useful for "
-         "communicating epistemic uncertainty to engineering decision makers."),
-     "inputSchema": {"type": "object", "properties": {
-         **_SITE_PROPS, **_BUILDING_PROP, **_REPL_COST_PROP,
-         "axes"                  : {"type": "string",
-                                    "description": ("Comma-separated subset of "
-                                                    "'source_model,gmpe,vs30,building'. "
-                                                    "Default: all four.")},
-         "include_aal"           : {"type": "boolean",
-                                    "description": "Also vary AAL (default true)"},
-         "asm_fsm_grid"          : {"type": "string",
-                                    "description": ("Semicolon-separated list of n_asm,n_fsm pairs. "
-                                                    "Example: '1,1;3,2;5,3'. Overrides default.")},
-         "gmpe_modes"            : {"type": "string",
-                                    "description": "Comma-separated gmpe_mode values, e.g. '1,3'."},
-         "vs30_factors"          : {"type": "string",
-                                    "description": "Comma-separated multipliers on USGS Vs30, e.g. '0.5,1.0,1.5'."},
-         "taxonomy_alternatives" : {"type": "string",
-                                    "description": "Comma-separated GEM aliases to compare against baseline."}}}},
     {"name": "select_records",
      "description": (
          "Ground-motion record selection from the Engineering Strong-Motion (ESM) "
@@ -368,6 +368,57 @@ TOOL_SCHEMAS = [
                                              "exists. Default false (resume-friendly).")},
          "start_time"     : {"type": "string"},
          "end_time"       : {"type": "string"}}}},
+    {"name": "set_preferences",
+     "description": (
+         "Set session-wide output preferences (inherited by every subsequent "
+         "compute tool). Defaults: save_to_disk=true, inline_image=true, "
+         "color_mode='default', palette='wong', plot_scale='log-log', "
+         "auto_report=true. Use color_mode='cvd_safe' for colourblind-safe "
+         "palettes (deuteranopia, protanopia, tritanopia, monochrome are also "
+         "accepted)."),
+     "inputSchema": {"type": "object", "properties": {
+         "save_to_disk":  {"type": "boolean"},
+         "output_dir":    {"type": "string"},
+         "inline_image":  {"type": "boolean"},
+         "color_mode":    {"type": "string",
+                           "enum": ["default", "cvd_safe", "deuteranopia",
+                                    "protanopia", "tritanopia", "monochrome"]},
+         "palette":       {"type": "string",
+                           "enum": ["wong", "ibm", "viridis", "cividis", "tab10"]},
+         "plot_scale":    {"type": "string",
+                           "enum": ["log-log", "lin-log", "lin-lin"]},
+         "report_format": {"type": "string", "enum": ["html"]},
+         "auto_report":   {"type": "boolean"}}}},
+    {"name": "get_preferences",
+     "description": "Return the current session preferences snapshot.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "list_gmpes",
+     "description": (
+         "Return the active ESHM20 GMPE logic tree (which GMM applies to each "
+         "TRT at the user's region) PLUS the contract a custom GMM must "
+         "satisfy: function signature, inputs (mag, rjb, rrup, vs30, period), "
+         "output (ln_sa_mean, ln_sa_sigma), supported TRT names, and copy-"
+         "paste templates for callable / OQ-dict / XML overrides. Pass "
+         "lat+lon to scope to a site, or region='main'/'iceland'/'swIslands'."),
+     "inputSchema": {"type": "object", "properties": {
+         "latitude":  {"type": "number"},
+         "longitude": {"type": "number"},
+         "region":    {"type": "string", "enum": ["main", "iceland", "swIslands"]}}}},
+    {"name": "generate_report",
+     "description": (
+         "Render the accumulated session results (all sites, all tool calls) "
+         "to a self-contained HTML file with embedded plots, value tables, "
+         "and per-figure interpretation. Returns the path to the HTML."),
+     "inputSchema": {"type": "object", "properties": {
+         "output_path": {"type": "string",
+                         "description": "Explicit output path (.html). If omitted, "
+                                        "uses output_dir/report_<session_id>.html."}}}},
+    {"name": "clear_report",
+     "description": "Empty the session report buffer (does not delete saved files).",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "show_report_status",
+     "description": "List the entries currently queued in the session report buffer.",
+     "inputSchema": {"type": "object", "properties": {}}},
     {"name": "help",
      "description": "Discovery tool. topic='' for overview; topic='<toolname>' for detail.",
      "inputSchema": {"type": "object", "properties": {
@@ -435,8 +486,25 @@ def handle(req):
             logger.error(f"Tool error [{name}]: {e}", exc_info=True)
             return {"jsonrpc":"2.0","id":msg_id,
                     "error":{"code":-32000,"message":str(e)}}
+
+        # Multi-content support: a tool may attach plots via _mcp_images,
+        # a list of {"data": base64_str, "mime": "image/png"} dicts. They
+        # are stripped from the JSON body and emitted as image content
+        # blocks so Claude Desktop renders them in chat.
+        images = []
+        if isinstance(result, dict):
+            images = result.pop("_mcp_images", []) or []
+        content = [{"type": "text", "text": json.dumps(result, indent=2)}]
+        for im in images:
+            if not isinstance(im, dict) or "data" not in im:
+                continue
+            content.append({
+                "type": "image",
+                "data": im["data"],
+                "mimeType": im.get("mime", "image/png"),
+            })
         return {"jsonrpc":"2.0","id":msg_id,
-                "result":{"content":[{"type":"text","text":json.dumps(result,indent=2)}]}}
+                "result":{"content": content}}
 
     return {"jsonrpc":"2.0","id":msg_id,
             "error":{"code":-32601,"message":f"Unknown method: {method}"}}

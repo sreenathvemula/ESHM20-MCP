@@ -16,7 +16,7 @@ Key design:
 
   HazardResult stored by reference — no copy, no serialisation.
   LRU eviction at max_entries (default 64).
-  TTL (default 300 s).
+  TTL (default 1800 s = 30 min).
   threading.Lock protects all mutations.
 
 Public API:
@@ -26,7 +26,7 @@ Public API:
     .invalidate(...)  -> bool
     .clear()          -> int (entries removed)
     .stats()          -> dict
-  session_store  — module-level singleton (TTL=300 s, max=64)
+  session_store  — module-level singleton (TTL=1800 s = 30 min, max=64)
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ class _Entry:
 
 
 class SessionStore:
-    def __init__(self, ttl_seconds: float = 300.0, max_entries: int = 64):
+    def __init__(self, ttl_seconds: float = 3600.0, max_entries: int = 64):
         self._ttl   = ttl_seconds
         self._max   = max_entries
         self._store: OrderedDict = OrderedDict()

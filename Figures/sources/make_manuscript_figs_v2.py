@@ -7,10 +7,6 @@ Reads `eshm20_10cities_extras_paper.json` and produces:
     fig_recsel_MR_scatter.{pdf,png}            — M vs Rjb scatter of selected records
     fig_recsel_CMS_overlay_<City1>_<City2>.{pdf,png}  — CMS target vs selected geomean
 
-Sensitivity figures (tornado, 10-city sensitivity, dominant-axis) were
-removed together with the compute_sensitivity tool (incommensurate-unit
-critique, see manuscript discussion).
-
 Usage:
     conda run -p C:/anaconda3/envs/opensees --no-capture-output \
         python -u Figures/sources/make_manuscript_figs_v2.py --tag paper \

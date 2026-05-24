@@ -162,6 +162,34 @@ def get_sa_periods() -> list[float]:
 
 
 # ----------------------------------------------------------------------
+# Cheap memoisers used to keep every rerun snappy
+# ----------------------------------------------------------------------
+@st.cache_data(show_spinner=False, max_entries=4)
+def _read_file_bytes(path: str, mtime: float) -> bytes:
+    """Read a file's bytes, cached on (path, mtime)."""
+    return Path(path).read_bytes()
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _read_file_text(path: str, mtime: float) -> str:
+    """Read a file's text, cached on (path, mtime)."""
+    return Path(path).read_text(encoding="utf-8")
+
+
+def _decode_image_once(exec_out: dict) -> bytes | None:
+    """Decode `image_b64` once and stash the bytes on the exec_out dict so
+    subsequent reruns skip the (potentially MB-sized) base64 round-trip."""
+    if "_image_bytes" in exec_out:
+        return exec_out["_image_bytes"]
+    b64 = exec_out.get("image_b64")
+    if not b64:
+        return None
+    decoded = base64.b64decode(b64)
+    exec_out["_image_bytes"] = decoded
+    return decoded
+
+
+# ----------------------------------------------------------------------
 # State init + tool dispatch
 # ----------------------------------------------------------------------
 _DEFAULT_PREFS = {
@@ -203,18 +231,25 @@ def _sync_prefs(server_mod):
 def _run_tool(server_mod, name: str, args: dict) -> dict:
     _sync_prefs(server_mod)
     if name not in server_mod.TOOLS:
-        return {"success": False, "error": f"Unknown tool: {name}"}
+        out = {"success": False, "error": f"Unknown tool: {name}"}
+        out["_dump"] = json.dumps(out, indent=2)
+        return out
     try:
         result = server_mod.TOOLS[name](args or {})
     except Exception as e:
-        return {"success": False, "error": f"{type(e).__name__}: {e}",
-                "traceback": traceback.format_exc(limit=8)}
+        out = {"success": False, "error": f"{type(e).__name__}: {e}",
+               "traceback": traceback.format_exc(limit=8)}
+        out["_dump"] = json.dumps(out, indent=2)
+        return out
     image_b64 = None
     if isinstance(result, dict):
         images = result.pop("_mcp_images", None) or []
         if images and isinstance(images[0], dict) and "data" in images[0]:
             image_b64 = images[0]["data"]
-    return {"json": result, "image_b64": image_b64}
+    # Dump once now (inside the existing st.spinner) so every later
+    # rerender of this result is cheap.
+    return {"json": result, "image_b64": image_b64,
+            "_dump": json.dumps(result, indent=2, default=str)}
 
 
 # ----------------------------------------------------------------------
@@ -234,18 +269,32 @@ Conventions:
 """
 
 
+_TOOLS_ANTHROPIC_CACHE: list[dict] | None = None
+_TOOLS_OPENAI_CACHE:    list[dict] | None = None
+
+
 def tools_for_anthropic(server_mod) -> list[dict]:
-    return [{"name": s["name"], "description": s.get("description", ""),
+    global _TOOLS_ANTHROPIC_CACHE
+    if _TOOLS_ANTHROPIC_CACHE is None:
+        _TOOLS_ANTHROPIC_CACHE = [
+            {"name": s["name"], "description": s.get("description", ""),
              "input_schema": s.get("inputSchema", {"type": "object", "properties": {}})}
-            for s in server_mod.TOOL_SCHEMAS]
+            for s in server_mod.TOOL_SCHEMAS
+        ]
+    return _TOOLS_ANTHROPIC_CACHE
 
 
 def tools_for_openai(server_mod) -> list[dict]:
-    return [{"type": "function",
+    global _TOOLS_OPENAI_CACHE
+    if _TOOLS_OPENAI_CACHE is None:
+        _TOOLS_OPENAI_CACHE = [
+            {"type": "function",
              "function": {"name": s["name"],
                           "description": s.get("description", ""),
                           "parameters": s.get("inputSchema", {"type": "object", "properties": {}})}}
-            for s in server_mod.TOOL_SCHEMAS]
+            for s in server_mod.TOOL_SCHEMAS
+        ]
+    return _TOOLS_OPENAI_CACHE
 
 
 def _openai_loop(server_mod, client, user_prompt: str, *,
@@ -310,9 +359,11 @@ def _openai_loop(server_mod, client, user_prompt: str, *,
             with st.spinner(f"Running {name}…"):
                 exec_out = _run_tool(server_mod, name, args)
             side_effects.append((name, args, exec_out))
+            dump = exec_out.get("_dump") or json.dumps(
+                exec_out.get("json", exec_out), default=str, indent=2)
             messages.append({
                 "role": "tool", "tool_call_id": tc.id,
-                "content": json.dumps(exec_out.get("json", exec_out), default=str, indent=2)[:60000],
+                "content": dump[:60000],
             })
 
     st.session_state.chat = messages
@@ -360,9 +411,11 @@ def _anthropic_loop(server_mod, client, user_prompt: str, *,
             with st.spinner(f"Running {tu.name}…"):
                 exec_out = _run_tool(server_mod, tu.name, dict(tu.input or {}))
             side_effects.append((tu.name, dict(tu.input or {}), exec_out))
+            dump = exec_out.get("_dump") or json.dumps(
+                exec_out.get("json", exec_out), default=str, indent=2)
             results_blocks.append({
                 "type": "tool_result", "tool_use_id": tu.id,
-                "content": json.dumps(exec_out.get("json", exec_out), default=str, indent=2)[:60000],
+                "content": dump[:60000],
             })
         messages.append({"role": "user", "content": results_blocks})
 
@@ -414,7 +467,6 @@ def _headline(res: Any) -> str:
 
 def _render_result_card(tool_name: str, args: dict, exec_out: dict):
     res = exec_out.get("json", exec_out)
-    img = exec_out.get("image_b64")
     short_args = ", ".join(f"{k}={v!r}" for k, v in list(args.items())[:4])
     if len(args) > 4: short_args += ", …"
     st.markdown(
@@ -422,8 +474,9 @@ def _render_result_card(tool_name: str, args: dict, exec_out: dict):
         f"<div style='font-family:monospace;font-size:12.5px;color:#0072B2;margin-bottom:6px;'>"
         f"🔧 {tool_name}({short_args})"
         f"</div></div>", unsafe_allow_html=True)
-    if img:
-        st.image(base64.b64decode(img), use_container_width=True)
+    img_bytes = _decode_image_once(exec_out)
+    if img_bytes is not None:
+        st.image(img_bytes, use_container_width=True)
     if isinstance(res, dict) and res.get("success") is False:
         st.error(res.get("error", "tool returned success=false"))
         if res.get("traceback"):
@@ -432,7 +485,8 @@ def _render_result_card(tool_name: str, args: dict, exec_out: dict):
     hd = _headline(res)
     if hd: st.markdown(hd)
     with st.expander("Raw JSON output"):
-        st.code(json.dumps(res, indent=2, default=str)[:25000], language="json")
+        dump = exec_out.get("_dump") or json.dumps(res, indent=2, default=str)
+        st.code(dump[:25000], language="json")
 
 
 # ----------------------------------------------------------------------
@@ -440,29 +494,71 @@ def _render_result_card(tool_name: str, args: dict, exec_out: dict):
 # ----------------------------------------------------------------------
 def _build_gmpe_override() -> Any | None:
     """Translate the workspace's Custom GMM selection into a value
-    accepted by `gmpe_override`. Returns None if mode == 'None'."""
-    mode = st.session_state.gmm_mode
+    accepted by `gmpe_override`. Returns None if mode == 'None'.
+
+    Cached per-session: the (re-)parse / re-import only fires when the
+    relevant inputs change, so unrelated reruns (ticking a checkbox,
+    moving a slider) no longer reload the user's Python module on disk."""
+    ss   = st.session_state
+    mode = ss.gmm_mode
     if mode == "None":
         return None
+
     if mode == "OQ dict":
-        text = (st.session_state.gmm_dict_json or "").strip()
+        key = ("OQ dict", ss.gmm_dict_json or "")
+    elif mode == "XML":
+        key = ("XML", ss.gmm_xml_text or "")
+    elif mode == "Python module":
+        modname = _normalise_module_name(ss.gmm_py_module or "")
+        attr    = (ss.gmm_py_attr or "GMM").strip()
+        # Track the file mtime so on-disk edits invalidate the cache —
+        # the user can still "edit my_gmm.py and rerun" without clicking
+        # the explicit test-import button.
+        mtime = 0.0
+        if modname:
+            cand = _HERE / (modname.replace(".", "/") + ".py")
+            if cand.exists():
+                try:
+                    mtime = cand.stat().st_mtime
+                except OSError:
+                    mtime = 0.0
+        key = ("Python module", modname, attr, mtime)
+    else:
+        return None
+
+    if ss.get("_gmm_cache_key") != key:
+        value, error = _resolve_gmm_override(mode)
+        ss._gmm_cache_key     = key
+        ss._gmm_cached_value  = value
+        ss._gmm_cached_error  = error
+
+    err = ss.get("_gmm_cached_error")
+    if err:
+        st.error(err)
+    return ss.get("_gmm_cached_value")
+
+
+def _resolve_gmm_override(mode: str) -> tuple[Any | None, str | None]:
+    """Actually parse / import the GMM override. Returns (value, error)."""
+    ss = st.session_state
+    if mode == "OQ dict":
+        text = (ss.gmm_dict_json or "").strip()
         if not text:
-            return None
+            return None, None
         try:
-            return json.loads(text)
+            return json.loads(text), None
         except json.JSONDecodeError as e:
-            st.error(f"Custom-GMM dict is not valid JSON: {e}")
-            return None
+            return None, f"Custom-GMM dict is not valid JSON: {e}"
     if mode == "XML":
-        text = (st.session_state.gmm_xml_text or "").strip()
+        text = (ss.gmm_xml_text or "").strip()
         if not text:
-            return None
-        return text  # the loader will parse <logicTree> string directly
+            return None, None
+        return text, None  # the loader will parse <logicTree> string directly
     if mode == "Python module":
-        modname = _normalise_module_name(st.session_state.gmm_py_module or "")
-        attr    = (st.session_state.gmm_py_attr   or "GMM").strip()
+        modname = _normalise_module_name(ss.gmm_py_module or "")
+        attr    = (ss.gmm_py_attr or "GMM").strip()
         if not modname:
-            return None
+            return None, None
         try:
             import importlib, sys as _sys
             # Make sure the project folder is on sys.path (it is, via _HERE)
@@ -473,23 +569,20 @@ def _build_gmpe_override() -> Any | None:
                 importlib.reload(_sys.modules[modname])
             mod = importlib.import_module(modname)
             if not hasattr(mod, attr):
-                st.error(f"Module `{modname}` has no attribute `{attr}`. "
-                          f"Check the module exposes `{attr} = UserGMM(...)`.")
-                return None
-            return getattr(mod, attr)
+                return None, (f"Module `{modname}` has no attribute `{attr}`. "
+                              f"Check the module exposes `{attr} = UserGMM(...)`.")
+            return getattr(mod, attr), None
         except ModuleNotFoundError as e:
-            st.error(
+            return None, (
                 f"Could not import `{modname}`: {e}.  "
                 f"Tip: type just the file name **without `.py`** "
                 f"(e.g. `my_gmm`, not `my_gmm.py`).  The file must sit in "
                 f"the project folder next to `server.py`."
             )
-            return None
         except Exception as e:
-            st.error(f"Could not import `{modname}.{attr}`: "
-                      f"{type(e).__name__}: {e}")
-            return None
-    return None
+            return None, (f"Could not import `{modname}.{attr}`: "
+                          f"{type(e).__name__}: {e}")
+    return None, None
 
 
 def _normalise_module_name(raw: str) -> str:
@@ -1403,8 +1496,9 @@ def page_chat(server_mod):
                 chips = " ".join(f"<span class='tool-result-chip'>{n}</span>" for n, _, _ in sx)
                 st.markdown(chips, unsafe_allow_html=True)
             for _, _, e in sx:
-                if e.get("image_b64"):
-                    st.image(base64.b64decode(e["image_b64"]), use_container_width=True)
+                img_bytes = _decode_image_once(e)
+                if img_bytes is not None:
+                    st.image(img_bytes, use_container_width=True)
             st.markdown(final)
         st.rerun()
 
@@ -1458,11 +1552,19 @@ def page_report(server_mod):
     if st.session_state.last_report_path:
         p = Path(st.session_state.last_report_path)
         if p.exists():
+            # Read once per (path, mtime). Every other rerun is a cache hit,
+            # so clicking around the page doesn't re-load a multi-MB HTML.
+            try:
+                mtime = p.stat().st_mtime
+            except OSError:
+                mtime = 0.0
+            path_str = str(p)
             st.download_button("⬇️ Download report",
-                                data=p.read_bytes(), file_name=p.name,
+                                data=_read_file_bytes(path_str, mtime),
+                                file_name=p.name,
                                 mime="text/html", use_container_width=True)
             with st.expander("Preview", expanded=True):
-                st.components.v1.html(p.read_text(encoding="utf-8"),
+                st.components.v1.html(_read_file_text(path_str, mtime),
                                        height=900, scrolling=True)
 
 

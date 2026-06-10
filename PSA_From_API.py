@@ -1,9 +1,17 @@
 """
-PSA_From_API.py — Batch PSA retrieval from the SHARE European Hazard API.
+PSA_From_API.py — Batch PSA retrieval from the EFEHR Hazard API (ESHM20, 2020).
 
-Queries the SHARE spectra endpoint for a list of European cities at the
+Queries the EFEHR spectra endpoint for a list of European cities at the
 475-year return period (rock, Vs30=800 m/s) and writes results to
 api_psa_475yr.csv.  Runs as a standalone script.
+
+MODEL SELECTION — the model is chosen by the `id` parameter, NOT by the host
+(both hosts below return byte-identical data for a given id):
+  id=68  ->  ESHM13  (2013 European Seismic Hazard Model)
+  id=81  ->  ESHM20  (2020 European Seismic Hazard Model)   <-- used here
+The legacy "share" in the URL/path is the EFEHR app-server branding, not the
+2013 SHARE model.  Authoritative model list:
+  https://efehrappsrvr.ethz.ch/share/spectra?lon=28.97&lat=41.02
 
 Public API:
   fetch(city, lat, lon)  -> dict with City, Lat, Lon, PSA_API_time_s, API_PGA,
@@ -45,7 +53,11 @@ NS = {
     "ns1": "http://www.opengis.net/gml",
 }
 
+# Canonical EFEHR host: https://efehrappsrvr.ethz.ch/share/spectra
+# (its SSL cert is currently expired; this script passes verify=False below).
+# The share-eu.org mirror has a valid cert and returns identical data.
 BASE_URL = "https://appsrvr.share-eu.org/share/spectra"
+MODEL_ID = 81          # 81 = ESHM20 (2020); 68 = ESHM13 (2013)
 POE_475_1YR = 0.002103
 
 
@@ -53,7 +65,7 @@ def fetch(city, lat, lon):
     params = {
         "lat": lat,
         "lon": lon,
-        "id": 81,
+        "id": MODEL_ID,
         "imt": "SA",
         "poe": POE_475_1YR,
         "timespanpoe": 1,

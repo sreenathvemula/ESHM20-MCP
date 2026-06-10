@@ -1,9 +1,14 @@
 """
-psa_validation.py — PSHA output validation against SHARE reference spectra.
+psa_validation.py — PSHA output validation against ESHM20 reference spectra.
 
 Runs psha_engine.run_fast for a configurable set of European cities and
 compares the resulting PSA spectra against psa_share_475_2475.json using
 mean absolute error in log space (MAE_ln).
+
+NOTE ON THE REFERENCE: despite the "share" in its filename, the bundled
+reference psa_share_475_2475.json holds the EFEHR API output for model
+id=81 = ESHM20 (the 2020 model), verified byte-for-byte — NOT the 2013
+SHARE/ESHM13 model (which is id=68).  See PSA_From_API.py for the endpoint.
 
 Usage:
   python psa_validation.py --cities "Warsaw,Istanbul,Lisbon"

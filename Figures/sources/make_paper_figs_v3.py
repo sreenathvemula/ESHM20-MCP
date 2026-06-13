@@ -8,7 +8,8 @@ Main-text figures
   fig5_uhs.png                 UHS at bedrock (vs EFEHR) and at the surface
   fig6_customgmm_curves.png    custom-GMM hazard curves (SBR + Manea)
   fig7_disagg_cms.png          2x2 disaggregation panels + CMS overlay
-  fig8_aal_map.png             regional structural AAL map (SE Europe)
+  fig8_aal_map.png             regional structural AAL maps (SE Europe),
+                               1x2: (a) mid-rise RC, (b) low-rise URM masonry
 
 Data inputs (all relative to the project root):
   Validation/paper_rev/curves_default.json
@@ -16,6 +17,7 @@ Data inputs (all relative to the project root):
   Validation/paper_rev/curves_custom_sbr.json
   Validation/paper_rev/curves_custom_manea.json
   Validation/paper_rev/aal_region_{0,1,2}.json
+  Validation/paper_rev/aal_region_masonry_unreinf.json
   Validation/psa_share_475_2475.json
   Validation/eshm20_10cities.json
   Validation/eshm20_10cities_extras_paper.json
@@ -641,11 +643,10 @@ def _ensure_ne_countries():
     return shp
 
 
-def fig8_aal_map():
+def _load_aal_rows(paths):
+    """Collect {city: record} from one or more aal_region*.json files."""
     rows = {}
-    found = False
-    for sub in (0, 1, 2):
-        p = REV / f"aal_region_{sub}.json"
+    for p in paths:
         if not p.exists():
             continue
         d = _load(p)
@@ -654,55 +655,94 @@ def fig8_aal_map():
                 continue
             if r.get("success") and r.get("AAL_loss_ratio"):
                 rows[city] = r
-                found = True
-    if not found:
-        print("[skip] fig8 — AAL results not ready yet")
+    return rows
+
+
+def fig8_aal_map():
+    # Panel (a): the mid-rise reinforced-concrete class (paper default).
+    # Panel (b): the low-rise unreinforced-masonry counterpart at the same
+    # cities — same cached hazard, different vulnerability function.
+    rc_rows = _load_aal_rows([REV / f"aal_region_{s}.json" for s in (0, 1, 2)])
+    mur_rows = _load_aal_rows([REV / "aal_region_masonry_unreinf.json"])
+    if not rc_rows:
+        print("[skip] fig8 — RC AAL results not ready yet")
         return None
-    print(f"  fig8: {len(rows)} cities with AAL")
+    if not mur_rows:
+        print("[skip] fig8 — URM-masonry AAL results not ready yet")
+        return None
+    print(f"  fig8: RC {len(rc_rows)} cities, URM {len(mur_rows)} cities")
 
     import geopandas as gpd
     shp = _ensure_ne_countries()
     BBOX = (10.5, 34.0, 31.5, 48.5)  # minx, miny, maxx, maxy
     world = gpd.read_file(shp).cx[BBOX[0]:BBOX[2], BBOX[1]:BBOX[3]]
 
-    fig, ax = plt.subplots(figsize=(8.6, 6.6))
-    ax.set_facecolor("#D9E7F0")
-    ax.grid(False)
-    world.plot(ax=ax, color="#F2EFE6", edgecolor="#A8A493", linewidth=0.6,
-               zorder=1, aspect=None)
-    ax.set_xlim(BBOX[0], BBOX[2]); ax.set_ylim(BBOX[1], BBOX[3])
-    ax.set_aspect(1.30)
-
-    vals = np.array([rows[c]["AAL_loss_ratio"] for c in rows]) * 100.0  # %
-    norm = LogNorm(vmin=max(vals.min(), 1e-4), vmax=max(vals.max(), 0.3))
+    # One shared log colour scale across both classes, so the side-by-side
+    # panels are directly comparable. Each class is evaluated at its own
+    # ESRM20 fragility IMT (SA(1.0 s) for RC mid-rise, SA(0.3 s) for URM),
+    # so the loss ordering need not match city-for-city.
+    all_vals = np.array([r["AAL_loss_ratio"] for r in rc_rows.values()]
+                        + [r["AAL_loss_ratio"] for r in mur_rows.values()])
+    all_vals *= 100.0  # percent
+    norm = LogNorm(vmin=max(all_vals.min(), 1e-4), vmax=all_vals.max())
     cmap = plt.get_cmap("YlOrRd")
 
-    LABEL_DY = {"Bucharest": -0.55, "Athens": -0.62, "Patras": -0.60,
-                "Thessaloniki": 0.38, "Izmir": -0.60, "Naples": -0.60,
-                "Dubrovnik": -0.62}
-    for city, r in rows.items():
-        v = r["AAL_loss_ratio"] * 100.0
-        ax.scatter(r["lon"], r["lat"], s=170, c=[cmap(norm(v))],
-                   edgecolor="#333333", linewidth=0.8, zorder=6)
-        dy = LABEL_DY.get(city, 0.38)
-        t = ax.text(r["lon"], r["lat"] + dy,
-                    f"{city.replace('_', ' ')}\n{v:.2f} %", fontsize=8,
-                    ha="center",
-                    va="bottom" if dy > 0 else "top",
-                    color="#1A1A1A", weight="bold", zorder=7,
-                    linespacing=1.15)
-        t.set_path_effects([pe.withStroke(linewidth=2.2, foreground="white")])
+    # Per-city label placement (dx, dy in degrees) to de-conflict the dense
+    # Italian and Adriatic clusters; default is centred just above the marker.
+    LABEL_POS = {
+        "Rome":         (-0.7, -0.20), "LAquila":      (0.7,  0.30),
+        "Naples":       (0.0,  -0.62), "Tirana":       (-0.6, -0.45),
+        "Podgorica":    (0.9,  -0.10), "Dubrovnik":    (-0.8, -0.10),
+        "Sarajevo":     (0.0,   0.45), "Zagreb":       (0.0,  0.45),
+        "Belgrade":     (0.0,   0.45), "Skopje":       (-0.7, -0.30),
+        "Sofia":        (0.7,   0.30), "Athens":       (0.6,  -0.45),
+        "Patras":       (-0.7, -0.40), "Thessaloniki": (0.6,   0.32),
+        "Izmir":        (0.0,  -0.62), "Istanbul":     (0.0,   0.45),
+        "Bucharest":    (0.0,  -0.58), "Chisinau":     (0.0,   0.45),
+    }
+
+    fig, axes = plt.subplots(1, 2, figsize=(9.4, 3.9))
+    panels = [
+        (axes[0], rc_rows, "(a) Mid-rise reinforced concrete",
+         "CR-LFINF-CDM-0H4", True),
+        (axes[1], mur_rows, "(b) Low-rise unreinforced masonry",
+         "MUR-CL99-LWAL-DNO-H2", False),
+    ]
+    for ax, rows, title, code, show_names in panels:
+        ax.set_facecolor("#D9E7F0")
+        ax.grid(False)
+        world.plot(ax=ax, color="#F2EFE6", edgecolor="#A8A493",
+                   linewidth=0.5, zorder=1, aspect=None)
+        ax.set_xlim(BBOX[0], BBOX[2]); ax.set_ylim(BBOX[1], BBOX[3])
+        ax.set_aspect(1.30)
+        for city, r in rows.items():
+            v = r["AAL_loss_ratio"] * 100.0
+            ax.scatter(r["lon"], r["lat"], s=85, c=[cmap(norm(v))],
+                       edgecolor="#333333", linewidth=0.6, zorder=6)
+            dx, dy = LABEL_POS.get(city, (0.0, 0.42))
+            ha = "center" if abs(dx) < 0.05 else ("left" if dx > 0 else "right")
+            va = "bottom" if dy > 0 else "top"
+            lbl = (f"{city.replace('_', ' ')}\n{v:.2f}%" if show_names
+                   else f"{v:.2f}%")
+            t = ax.text(r["lon"] + dx, r["lat"] + dy, lbl, fontsize=6.0,
+                        ha=ha, va=va, color="#1A1A1A", weight="bold",
+                        zorder=7, linespacing=1.1)
+            t.set_path_effects([pe.withStroke(linewidth=1.7,
+                                              foreground="white")])
+        ax.set_xticks([]); ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_color("#A8A493")
+        ax.set_title(f"{title}\n{code}", fontsize=9.0, linespacing=1.3)
 
     sm = ScalarMappable(cmap=cmap, norm=norm)
     sm.set_array([])
-    cbar = fig.colorbar(sm, ax=ax, orientation="vertical", shrink=0.82,
-                        pad=0.015)
+    cbar = fig.colorbar(sm, ax=list(axes), orientation="vertical",
+                        shrink=0.88, pad=0.012, fraction=0.046)
     cbar.set_label("Average annual structural loss\n"
-                   "(% of replacement value per year)", fontsize=10)
-    ax.set_xticks([]); ax.set_yticks([])
-    for sp in ax.spines.values():
-        sp.set_color("#A8A493")
-    fig.tight_layout()
+                   "(% of replacement value per year)", fontsize=8.0)
+    cbar.ax.tick_params(labelsize=7.0)
+    fig.subplots_adjust(left=0.005, right=0.90, top=0.90, bottom=0.01,
+                        wspace=0.03)
     return _save(fig, "fig8_aal_map.png")
 
 

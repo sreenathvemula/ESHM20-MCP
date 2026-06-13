@@ -1,9 +1,15 @@
 """Average annual loss (structural, ESRM20 vulnerability) for a fixed
-mid-rise reinforced-concrete taxonomy at a south-eastern-European city
-panel, driven through the same tool path the agent uses
-(tool_compute_risk: USGS Vs30 -> PSHA at site Vs30 -> Eq. 5 convolution).
+building class at a south-eastern-European city panel, driven through the
+same tool path the agent uses (tool_compute_risk: USGS Vs30 -> PSHA at site
+Vs30 -> Eq. 5 convolution).
 
-Usage: python aal_region.py --subset 0|1|2   (3-way split for parallel runs)
+Usage:
+  python aal_region.py --subset 0|1|2          (3-way split, RC_midrise)
+  python aal_region.py --building-type masonry_unreinf   (URM, all cities)
+
+The hazard curves are shared across building classes, so a second class at
+the same panel reuses the cached PSHA from the first run and convolves only
+the new vulnerability function.
 """
 import argparse
 import json
@@ -37,17 +43,34 @@ CITIES = [
     ("Chisinau",     47.00, 28.86, "Moldova"),
 ]
 
+# Building classes available for the regional AAL panel. RC_midrise is the
+# paper default; masonry_unreinf is the low-rise unreinforced-masonry (URM)
+# counterpart used for the side-by-side comparison in Figure 8.
+TAXONOMY = {
+    "RC_midrise":      "CR-LFINF-CDM-0H4",
+    "masonry_unreinf": "MUR-CL99-LWAL-DNO-H2",
+    "masonry_confined": "MCF-LWAL-DUL-H2",
+}
+
 ap = argparse.ArgumentParser()
 ap.add_argument("--subset", type=int, default=-1,
                 help="0/1/2 -> every 3rd city; -1 -> all")
+ap.add_argument("--building-type", default="RC_midrise",
+                help="ESRM20 building class alias (e.g. RC_midrise, "
+                     "masonry_unreinf)")
 args = ap.parse_args()
 
+bt = args.building_type
 cities = CITIES if args.subset < 0 else CITIES[args.subset::3]
-out_path = OUT_DIR / (f"aal_region_{args.subset}.json"
-                      if args.subset >= 0 else "aal_region.json")
+# Backward-compatible naming: the RC_midrise files keep their original names
+# (aal_region_{subset}.json); other classes get a class suffix.
+_bt_tag = "" if bt == "RC_midrise" else f"_{bt}"
+out_path = OUT_DIR / (f"aal_region{_bt_tag}_{args.subset}.json"
+                      if args.subset >= 0
+                      else f"aal_region{_bt_tag}.json")
 
-out = {"meta": {"building_type": "RC_midrise",
-                "taxonomy": "CR-LFINF-CDM-0H4",
+out = {"meta": {"building_type": bt,
+                "taxonomy": TAXONOMY.get(bt, bt),
                 "loss_type": "structural"}}
 for name, lat, lon, country in cities:
     t0 = time.perf_counter()
@@ -56,7 +79,7 @@ for name, lat, lon, country in cities:
         r = tools.tool_compute_risk({
             "city": name, "country": country,
             "latitude": lat, "longitude": lon,
-            "building_type": "RC_midrise",
+            "building_type": bt,
             "loss_type": "structural",
         })
         r.pop("_mcp_images", None)

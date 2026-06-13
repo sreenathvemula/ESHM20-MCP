@@ -611,7 +611,7 @@ def example_xml() -> str:
 def gmm_contract() -> dict:
     """Machine-readable description of the custom-GMM contract.
 
-    The chat agent calls this through the ``list_gmpes`` MCP tool so the
+    The chat agent calls this through the ``get_gmpes`` MCP tool so the
     user sees, in one place, the function signature, units, supported
     TRTs, default region GMMs, and copy-paste templates.
     """

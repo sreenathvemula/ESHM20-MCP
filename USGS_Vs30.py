@@ -135,30 +135,33 @@ def lookup_vs30_usgs(lat, lon, retries=2):
                 time.sleep(0.8)
     return None, "USGS lookup failed"
 
-# Main loop
-rows = []
-print(f"{'City':<15} {'Lat':>7} {'Lon':>8} {'Region':<10} {'Vs30':>7} {'EC8':>4} {'Source'}")
-print("-" * 80)
+if __name__ == "__main__":
+    # Batch lookup: run as a standalone script.  Importing the module
+    # exposes lookup_vs30_usgs and site_class_from_vs30 without side
+    # effects.
+    rows = []
+    print(f"{'City':<15} {'Lat':>7} {'Lon':>8} {'Region':<10} {'Vs30':>7} {'EC8':>4} {'Source'}")
+    print("-" * 80)
 
-for city, (lat, lon) in CITY_DB.items():
-    region = get_eshm20_region(lat, lon)
-    vs30, source = lookup_vs30_usgs(lat, lon)
-    ec8 = site_class_from_vs30(vs30) if vs30 is not None else "?"
-    vs30_disp = f"{vs30:.1f}" if vs30 else "N/A"
-    print(f"{city.title():<15} {lat:>7.2f} {lon:>8.2f} {region:<10} {vs30_disp:>7} {ec8:>4}  {source}")
-    rows.append({
-        "city": city.title(),
-        "lat": lat,
-        "lon": lon,
-        "eshm20_region": region,
-        "vs30_m_s": vs30,
-        "ec8_site_class": ec8,
-        "vs30_source": source,
-    })
-    time.sleep(0.25)  # polite rate-limit for USGS endpoint
+    for city, (lat, lon) in CITY_DB.items():
+        region = get_eshm20_region(lat, lon)
+        vs30, source = lookup_vs30_usgs(lat, lon)
+        ec8 = site_class_from_vs30(vs30) if vs30 is not None else "?"
+        vs30_disp = f"{vs30:.1f}" if vs30 else "N/A"
+        print(f"{city.title():<15} {lat:>7.2f} {lon:>8.2f} {region:<10} {vs30_disp:>7} {ec8:>4}  {source}")
+        rows.append({
+            "city": city.title(),
+            "lat": lat,
+            "lon": lon,
+            "eshm20_region": region,
+            "vs30_m_s": vs30,
+            "ec8_site_class": ec8,
+            "vs30_source": source,
+        })
+        time.sleep(0.25)
 
-df = pd.DataFrame(rows)
-df.to_csv("city_vs30_results.csv", index=False)
-print(f"\nSaved {len(df)} rows → city_vs30_results.csv")
-print(f"Vs30 retrieved: {df['vs30_m_s'].notna().sum()}/{len(df)}")
-print(f"\nEC8 distribution:\n{df['ec8_site_class'].value_counts().to_string()}")
+    df = pd.DataFrame(rows)
+    df.to_csv("city_vs30_results.csv", index=False)
+    print(f"\nSaved {len(df)} rows → city_vs30_results.csv")
+    print(f"Vs30 retrieved: {df['vs30_m_s'].notna().sum()}/{len(df)}")
+    print(f"\nEC8 distribution:\n{df['ec8_site_class'].value_counts().to_string()}")

@@ -11,7 +11,7 @@ ESHM20-MCP lets AI agents, engineering workflows, or automated pipelines compute
 | **MCP integration** *(developer / power user)* | VS Code, Claude Code, Claude Desktop, Codex, or any MCP-aware host | The host process — model + tool routing handled by your existing client |
 | **Web (Streamlit)** *(no-code, browser-based)* | HTML at `http://localhost:8501`, launched with one double-click | A local Streamlit process that calls **your** Anthropic / OpenRouter API key directly; results render as plots + downloadable HTML report |
 
-The same 25 tools and the same OpenQuake-backed compute path serve both front-ends — the web app is a thin UI wrapper around the MCP tool registry, not a re-implementation. See [Running the server](#running-the-server) and [`STREAMLIT_README.md`](STREAMLIT_README.md) for setup details.
+The same 24 tools and the same OpenQuake-backed compute path serve both front-ends — the web app is a thin UI wrapper around the MCP tool registry, not a re-implementation. See [Running the server](#running-the-server) and [`STREAMLIT_README.md`](STREAMLIT_README.md) for setup details.
 
 ### Associated paper
 
@@ -176,11 +176,11 @@ Arias Intensity, CAV, and significant duration are **not available** from the ES
 
 | Tool | Description |
 |------|-------------|
-| `download_eshm20_data` | Pre-fetch all ESHM20 source XML to `~/.eshm20_cache` |
+| `get_eshm20_data` | Pre-fetch all ESHM20 source XML to `~/.eshm20_cache` |
 | `get_city_location` | Geocode a European city → lat/lon |
 | `cache_stats` | L0 SessionStore + L1/L2 HazardCache + parsed source cache statistics |
 | `session_store_clear` | Evict all L0 SessionStore entries to force fresh PSHA on next call |
-| `list_gmpes` | List OpenQuake-registered GSIMs valid for each ESHM20 TRT (useful before crafting a `gmpe_override`) |
+| `get_gmpes` | List OpenQuake-registered GSIMs valid for each ESHM20 TRT (useful before crafting a `gmpe_override`) |
 | `help` | Discovery: overview of all tools, per-tool detail, workflow guidance |
 
 ### Hazard
@@ -189,23 +189,22 @@ Arias Intensity, CAV, and significant duration are **not available** from the ES
 |------|-------------|
 | `compute_hazard` | PGA (+ optionally PGV) at bedrock and surface |
 | `compute_uhs` | Uniform Hazard Spectrum — SA(T) and SD(T) at all 17 periods |
-| `compute_spectrum` | Complete response spectrum: SA, SD, PGV at bedrock + surface |
 | `compute_cms` | Conditional Mean Spectrum conditioned on SA(T\*) — Baker (2011); **stateful**: reuses L0 hcurves, skips PSHA |
 
 ### Vulnerability & Risk
 
 | Tool | Description |
 |------|-------------|
-| `compute_fragility` | Lognormal fragility curves P(DS≥ds\|IML) — no PSHA needed |
+| `get_fragility` | Lognormal fragility curves P(DS≥ds\|IML) — no PSHA needed |
 | `compute_damage` | Damage-state probabilities at the site hazard level |
 | `compute_risk` | Average Annual Loss (AAL) by convolving ESHM20 hazard × ESRM20 vulnerability |
-| `list_building_types` | Available building taxonomy aliases and GEM codes |
+| `get_building_types` | Available building taxonomy aliases and GEM codes |
 
 ### Engineering Workflows (Domain Layer)
 
 | Tool | Description |
 |------|-------------|
-| `design_spectrum` | City + EC8 site class → bedrock + surface spectrum + CMS |
+| `compute_surface_spectrum` | City + EC8 site class → bedrock + site-amplified surface spectrum + CMS |
 | `estimate_loss` | City + building type → AAL + damage at multiple return periods |
 | `evaluate_retrofit` | Before/after building type → AAL reduction + annual monetary benefit |
 | `compute_scenario` | Deterministic M/R/Vs30 → ground motion spectrum + building damage |
@@ -230,7 +229,7 @@ The server is **stateful**. Hazard curves computed by any tool call are stored i
 
 ```
 # Structural design (2 PSHA calls: bedrock + site)
-design_spectrum(city, site_class, T_star)
+compute_surface_spectrum(city, site_class, T_star)
   → CMS reuses site hcurves from same call (PSHA not re-run)
 
 # Risk assessment (1 PSHA call)
@@ -286,7 +285,7 @@ where λ are annual exceedance rates and L are expected loss ratios from the vul
 | `steel_moment` | `S-LFM-DUM-H4` | Steel moment frame, medium ductility |
 | `wood_light` | `W-LFM-DUL-H1` | Light wood frame, low ductility |
 
-Use `list_building_types` for the full ESRM20 taxonomy list, or pass a GEM taxonomy string directly.
+Use `get_building_types` for the full ESRM20 taxonomy list, or pass a GEM taxonomy string directly.
 
 ***
 
@@ -379,7 +378,7 @@ Logs are written to `~/.eshm20_mcp/server.log`. The server listens for JSON-RPC 
 
 ### B. Web front-end (Streamlit, in a browser)
 
-Double-click [`run_streamlit.bat`](run_streamlit.bat) on Windows. A console window opens and your default browser opens at `http://localhost:8501`. Paste your Anthropic or OpenRouter API key into the sidebar (held in the Streamlit process's RAM only — never written to disk) and use either the form-driven **Workspace** page or the natural-language **Chat** page. All 25 tools are reachable from both.
+Double-click [`run_streamlit.bat`](run_streamlit.bat) on Windows. A console window opens and your default browser opens at `http://localhost:8501`. Paste your Anthropic or OpenRouter API key into the sidebar (held in the Streamlit process's RAM only — never written to disk) and use either the form-driven **Workspace** page or the natural-language **Chat** page. All 24 tools are reachable from both.
 
 Full walkthrough: [`STREAMLIT_README.md`](STREAMLIT_README.md).
 
@@ -389,13 +388,13 @@ Full walkthrough: [`STREAMLIT_README.md`](STREAMLIT_README.md).
 
 ```python
 # 1. Pre-fetch ESHM20 source XMLs (~2–5 min, runs once)
-download_eshm20_data()
+get_eshm20_data()
 
 # 2. Verify files on disk
 cache_stats()
 
 # 3. Structural design spectrum
-design_spectrum(city="Rome", site_class="C")
+compute_surface_spectrum(city="Rome", site_class="C")
 
 # 4. Seismic risk for a building
 estimate_loss(city="Istanbul", building_type="masonry_unreinf", replacement_cost=800000)
@@ -462,7 +461,7 @@ python Validation/val_eshm20_extras.py    # regenerate the 10-capital paper pane
 ```
 server.py              MCP JSON-RPC 2.0 server and 25-tool registry
 tools.py               All 25 MCP tool implementations + stateful helpers
-domain_layer.py        Engineering workflow layer (design_spectrum, estimate_loss, …)
+domain_layer.py        Engineering workflow layer (surface_spectrum, estimate_loss, …)
 hazard_kernel.py       Engine abstraction + 4-tier cache routing (L0/L1/L2/L3)
 hazard_cache.py        L1+L2 HazardCache with bilinear spatial interpolation
 psha_engine.py         Classical PSHA engine (run_fast / compute_cms)
@@ -487,7 +486,7 @@ streamlit_app.py       Web front-end (Workspace / Chat / Results / Report pages)
 run_streamlit.bat      Windows one-click Streamlit launcher
 STREAMLIT_README.md    Web front-end walkthrough
 CUSTOM_GMM_GUIDE.pdf   Custom-GMM contract, examples, ML integration recipes
-ESHM20-ESRM20-skill.md Skill description for the 25 tools
+ESHM20-ESRM20-skill.md Skill description for the 24 tools
 
 Validation/            Verification scripts and pinned outputs for the paper
 Figures/               Paper figures + generator scripts

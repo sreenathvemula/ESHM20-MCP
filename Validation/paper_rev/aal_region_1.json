@@ -1,0 +1,85 @@
+{
+ "meta": {
+  "building_type": "RC_midrise",
+  "taxonomy": "CR-LFINF-CDM-0H4",
+  "loss_type": "structural"
+ },
+ "Naples": {
+  "lat": 40.85,
+  "lon": 14.27,
+  "country": "Italy",
+  "success": true,
+  "Vs30_m_s": 157.0,
+  "AAL_loss_ratio": 0.00255547123,
+  "AAL_currency": null,
+  "replacement_cost": null,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 26.9
+ },
+ "Podgorica": {
+  "lat": 42.44,
+  "lon": 19.26,
+  "country": "Montenegro",
+  "success": true,
+  "Vs30_m_s": 358.0,
+  "AAL_loss_ratio": 0.000622502117,
+  "AAL_currency": 133.37,
+  "replacement_cost": 214252.52,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 453.3
+ },
+ "Zagreb": {
+  "lat": 45.81,
+  "lon": 15.97,
+  "country": "Croatia",
+  "success": true,
+  "Vs30_m_s": 358.0,
+  "AAL_loss_ratio": 0.000644478509,
+  "AAL_currency": 118.1,
+  "replacement_cost": 183244.72,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 131.1
+ },
+ "Sofia": {
+  "lat": 42.7,
+  "lon": 23.32,
+  "country": "Bulgaria",
+  "success": true,
+  "Vs30_m_s": 292.0,
+  "AAL_loss_ratio": 0.001269396724,
+  "AAL_currency": 612.44,
+  "replacement_cost": 482467.95,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 307.9
+ },
+ "Patras": {
+  "lat": 38.25,
+  "lon": 21.73,
+  "country": "Greece",
+  "success": true,
+  "Vs30_m_s": 361.0,
+  "AAL_loss_ratio": 0.004082059842,
+  "AAL_currency": 755.72,
+  "replacement_cost": 185132.4,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 360.9
+ },
+ "Bucharest": {
+  "lat": 44.43,
+  "lon": 26.1,
+  "country": "Romania",
+  "success": true,
+  "Vs30_m_s": 290.0,
+  "AAL_loss_ratio": 0.005105620539,
+  "AAL_currency": 1086.3,
+  "replacement_cost": 212764.89,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 10.4
+ }
+}

@@ -163,6 +163,6 @@ ESHM20 MCP/
 ├── run_streamlit.bat         ← Windows one-click launcher
 ├── STREAMLIT_README.md       ← this file
 ├── server.py                 ← the MCP server (used by both CLI and web)
-├── ... (all 25 tool implementations)
+├── ... (all 24 tool implementations)
 └── reports/<session_id>/     ← plots + HTML reports
 ```

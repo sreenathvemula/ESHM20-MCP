@@ -1,0 +1,85 @@
+{
+ "meta": {
+  "building_type": "RC_midrise",
+  "taxonomy": "CR-LFINF-CDM-0H4",
+  "loss_type": "structural"
+ },
+ "LAquila": {
+  "lat": 42.35,
+  "lon": 13.4,
+  "country": "Italy",
+  "success": true,
+  "Vs30_m_s": 599.0,
+  "AAL_loss_ratio": 0.0011315894,
+  "AAL_currency": null,
+  "replacement_cost": null,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 205.4
+ },
+ "Dubrovnik": {
+  "lat": 42.65,
+  "lon": 18.09,
+  "country": "Croatia",
+  "success": true,
+  "Vs30_m_s": 603.0,
+  "AAL_loss_ratio": 0.000875796019,
+  "AAL_currency": 233.61,
+  "replacement_cost": 266739.68,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 408.1
+ },
+ "Belgrade": {
+  "lat": 44.8,
+  "lon": 20.47,
+  "country": "Serbia",
+  "success": true,
+  "Vs30_m_s": 421.0,
+  "AAL_loss_ratio": 0.00013100911,
+  "AAL_currency": 202.47,
+  "replacement_cost": 1545493.17,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 156.1
+ },
+ "Athens": {
+  "lat": 37.98,
+  "lon": 23.73,
+  "country": "Greece",
+  "success": true,
+  "Vs30_m_s": 458.0,
+  "AAL_loss_ratio": 0.000787330388,
+  "AAL_currency": 253.23,
+  "replacement_cost": 321629.62,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 9.0
+ },
+ "Istanbul": {
+  "lat": 41.01,
+  "lon": 28.97,
+  "country": "Turkey",
+  "success": true,
+  "Vs30_m_s": 342.0,
+  "AAL_loss_ratio": 0.005838199892,
+  "AAL_currency": 1134.91,
+  "replacement_cost": 194393.1,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 2.4
+ },
+ "Chisinau": {
+  "lat": 47.0,
+  "lon": 28.86,
+  "country": "Moldova",
+  "success": true,
+  "Vs30_m_s": 870.0,
+  "AAL_loss_ratio": 8.2898554e-05,
+  "AAL_currency": 49.42,
+  "replacement_cost": 596180.62,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 165.1
+ }
+}

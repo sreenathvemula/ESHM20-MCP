@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Runtime logs & outputs
+*.log
+*.output
+reports/
+
+# Local caches
+.eshm20_cache/
+**/ne_data/
+
+# Large/local artifacts (kept out of version control)
+*.docx
+*.zip
+Papers/
+
+# OS
+.DS_Store
+Thumbs.db

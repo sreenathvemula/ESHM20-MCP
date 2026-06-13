@@ -840,7 +840,7 @@ def _log_gmpe_lt(gmpe_lt: dict, region: str, user_lt: dict | None = None) -> Non
         logger.info(
             "[GMPE LT] No user override. Pass gmpe_override={'TRT': "
             "[{'model': 'OQClass', 'weight': w}, ...]} or a UserGMM object to "
-            "replace one or more TRTs. See `list_gmpes` and `help` tools."
+            "replace one or more TRTs. See `get_gmpes` and `help` tools."
         )
 
 

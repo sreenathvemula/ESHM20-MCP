@@ -86,18 +86,18 @@ except OSError:
 # Tool imports
 try:
     from tools import (
-        tool_compute_hazard, tool_compute_spectrum,
-        tool_compute_uhs, tool_download_data,
+        tool_compute_hazard,
+        tool_compute_uhs, tool_get_eshm20_data,
         tool_get_city_location, tool_compute_cms,
-        tool_compute_fragility, tool_compute_damage,
-        tool_compute_risk, tool_list_building_types,
-        tool_design_spectrum, tool_estimate_loss,
+        tool_get_fragility, tool_compute_damage,
+        tool_compute_risk, tool_get_building_types,
+        tool_compute_surface_spectrum, tool_estimate_loss,
         tool_evaluate_retrofit, tool_compute_scenario,
         tool_cache_stats, tool_session_store_clear,
         tool_help, tool_get_city_exposure,
         tool_select_records,
         tool_set_preferences, tool_get_preferences,
-        tool_list_gmpes,
+        tool_get_gmpes,
         tool_generate_report, tool_clear_report, tool_show_report_status,
     )
     logger.info("All tools loaded")
@@ -125,31 +125,30 @@ except Exception as _ce:
 
 # Tool registry
 TOOLS = {
-    "download_eshm20_data" : tool_download_data,
-    "get_city_location"    : tool_get_city_location,
-    "compute_hazard"       : tool_compute_hazard,
-    "compute_uhs"          : tool_compute_uhs,
-    "compute_spectrum"     : tool_compute_spectrum,
-    "compute_cms"          : tool_compute_cms,
-    "compute_fragility"    : tool_compute_fragility,
-    "compute_damage"       : tool_compute_damage,
-    "compute_risk"         : tool_compute_risk,
-    "list_building_types"  : tool_list_building_types,
-    "design_spectrum"      : tool_design_spectrum,
-    "estimate_loss"        : tool_estimate_loss,
-    "evaluate_retrofit"    : tool_evaluate_retrofit,
-    "compute_scenario"     : tool_compute_scenario,
-    "cache_stats"          : tool_cache_stats,
-    "session_store_clear"  : tool_session_store_clear,
-    "get_city_exposure"    : tool_get_city_exposure,
-    "select_records"       : tool_select_records,
-    "set_preferences"      : tool_set_preferences,
-    "get_preferences"      : tool_get_preferences,
-    "list_gmpes"           : tool_list_gmpes,
-    "generate_report"      : tool_generate_report,
-    "clear_report"         : tool_clear_report,
-    "show_report_status"   : tool_show_report_status,
-    "help"                 : tool_help,
+    "get_eshm20_data"          : tool_get_eshm20_data,
+    "get_city_location"        : tool_get_city_location,
+    "compute_hazard"           : tool_compute_hazard,
+    "compute_uhs"              : tool_compute_uhs,
+    "compute_cms"              : tool_compute_cms,
+    "get_fragility"            : tool_get_fragility,
+    "compute_damage"           : tool_compute_damage,
+    "compute_risk"             : tool_compute_risk,
+    "get_building_types"       : tool_get_building_types,
+    "compute_surface_spectrum" : tool_compute_surface_spectrum,
+    "estimate_loss"            : tool_estimate_loss,
+    "evaluate_retrofit"        : tool_evaluate_retrofit,
+    "compute_scenario"         : tool_compute_scenario,
+    "cache_stats"              : tool_cache_stats,
+    "session_store_clear"      : tool_session_store_clear,
+    "get_city_exposure"        : tool_get_city_exposure,
+    "select_records"           : tool_select_records,
+    "set_preferences"          : tool_set_preferences,
+    "get_preferences"          : tool_get_preferences,
+    "get_gmpes"                : tool_get_gmpes,
+    "generate_report"          : tool_generate_report,
+    "clear_report"             : tool_clear_report,
+    "show_report_status"       : tool_show_report_status,
+    "help"                     : tool_help,
 }
 
 # Shared schema fragments
@@ -158,11 +157,13 @@ _SITE_PROPS = {
     "country"      : {"type": "string",  "description": "Country hint for geocoding"},
     "latitude"     : {"type": "number",  "description": "Override latitude (decimal degrees)"},
     "longitude"    : {"type": "number",  "description": "Override longitude (decimal degrees)"},
-    "return_period": {"type": "number",  "description": "Return period in years (default 475)"},
-    "site_vs30"    : {"type": "number",
-                      "description": ("Surface site Vs30 in m/s. If provided, overrides "
-                                      "the USGS Vs30 lookup — use this when an engineering "
-                                      "study requires a specific site class (e.g. 760 for EC8 B).")},
+    "return_period": {"type": "number", "minimum": 10, "maximum": 100000,
+                      "description": "Return period in years (default 475; 10–100000)"},
+    "site_vs30"    : {"type": "number", "minimum": 100, "maximum": 2000,
+                      "description": ("Surface site Vs30 in m/s (100–2000). If provided, "
+                                      "overrides the USGS Vs30 lookup — use this when an "
+                                      "engineering study requires a specific site class "
+                                      "(e.g. 760 for EC8 B).")},
     "mode"         : {"type": "string",  "enum": ["fast"],
                       "default": "fast",
                       "description": (
@@ -201,7 +202,7 @@ _REPL_COST_PROP = {
 }
 
 TOOL_SCHEMAS = [
-    {"name": "download_eshm20_data",
+    {"name": "get_eshm20_data",
      "description": "Pre-download ESHM20 XML files to cache. Run once before first computation.",
      "inputSchema": {"type": "object", "properties": {
          "source_dirs": {"type": "boolean", "description": "Download branch XMLs (default true)."}}}},
@@ -219,17 +220,10 @@ TOOL_SCHEMAS = [
          "include_pgv": {"type": "boolean", "description": "Also compute PGV (default false)"}}}},
     {"name": "compute_uhs",
      "description": (
-         "Uniform Hazard Spectrum SA(T) at all 17 periods. Use for spectrum requests "
-         "('give me the spectrum', 'UHS', 'design spectrum'). STATEFUL: L0 cached."),
+         "Uniform Hazard Spectrum SA(T) at all 17 periods, at bedrock and at the "
+         "surface. Use for spectrum requests ('give me the spectrum', 'UHS', "
+         "'response spectrum at Tr'). STATEFUL: L0 cached."),
      "inputSchema": {"type": "object", "properties": _SITE_PROPS}},
-    {"name": "compute_spectrum",
-     "description": (
-         "Complete response spectrum (SA, SD, PGV) at bedrock + surface. Prefer over "
-         "compute_hazard when user asks for 'spectrum' or SA/SD at multiple periods. "
-         "STATEFUL: L0 cached."),
-     "inputSchema": {"type": "object", "properties": {
-         **_SITE_PROPS,
-         "include_pgv": {"type": "boolean", "description": "Include PGV (default true)"}}}},
     {"name": "compute_cms",
      "description": (
          "Conditional Mean Spectrum. STATEFUL: if compute_hazard/spectrum already ran for "
@@ -237,8 +231,8 @@ TOOL_SCHEMAS = [
      "inputSchema": {"type": "object", "properties": {
          **_SITE_PROPS,
          "T_star": {"type": "number", "description": "Conditioning period in seconds (default 1.0)."}}}},
-    {"name": "compute_fragility",
-     "description": "Fragility curves P(DS≥ds|IML). Pure lookup — no PSHA needed.",
+    {"name": "get_fragility",
+     "description": "ESRM20 fragility curves P(DS≥ds|IML). Pure lookup — no PSHA needed.",
      "inputSchema": {"type": "object", "properties": {
          **_BUILDING_PROP,
          "n_points": {"type": "integer", "description": "IML curve points (default 50)"}}}},
@@ -250,12 +244,13 @@ TOOL_SCHEMAS = [
      "inputSchema": {"type": "object", "properties": {
          **_SITE_PROPS, **_BUILDING_PROP, **_REPL_COST_PROP,
          "loss_type": {"type": "string", "enum": ["structural", "occupants"]}}}},
-    {"name": "list_building_types",
+    {"name": "get_building_types",
      "description": "List available building types and GEM taxonomy codes.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "design_spectrum",
+    {"name": "compute_surface_spectrum",
      "description": (
-         "City + EC8 site class → design spectrum + CMS. "
+         "City + EC8 site class → site-amplified surface response spectrum "
+         "(UHS at the surface) + CMS. "
          "STATEFUL: CMS reuses site hcurves computed in Step 2 (PSHA skipped)."),
      "inputSchema": {"type": "object", "properties": {
          **_SITE_PROPS,
@@ -280,9 +275,9 @@ TOOL_SCHEMAS = [
     {"name": "compute_scenario",
      "description": "Deterministic M+R+Vs30 scenario → spectrum + damage. No source model needed.",
      "inputSchema": {"type": "object", "properties": {
-         "magnitude"      : {"type": "number"},
-         "distance_km"    : {"type": "number"},
-         "vs30"           : {"type": "number"},
+         "magnitude"      : {"type": "number", "minimum": 4.0, "maximum": 9.5},
+         "distance_km"    : {"type": "number", "minimum": 0, "maximum": 1000},
+         "vs30"           : {"type": "number", "minimum": 100, "maximum": 2000},
          "tectonic_region": {"type": "string"},
          **_BUILDING_PROP, **_REPL_COST_PROP}}},
     {"name": "cache_stats",
@@ -392,7 +387,7 @@ TOOL_SCHEMAS = [
     {"name": "get_preferences",
      "description": "Return the current session preferences snapshot.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "list_gmpes",
+    {"name": "get_gmpes",
      "description": (
          "Return the active ESHM20 GMPE logic tree (which GMM applies to each "
          "TRT at the user's region) PLUS the contract a custom GMM must "

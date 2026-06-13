@@ -150,7 +150,7 @@ def get_server():
 def get_taxonomies(_v: int = 0) -> dict[str, str]:
     """Fetch building-type aliases. _v is a manual cache buster."""
     s = get_server()
-    r = s.TOOLS["list_building_types"]({})
+    r = s.TOOLS["get_building_types"]({})
     return {alias: info["taxonomy_GEM"]
             for alias, info in (r.get("building_types") or {}).items()}
 
@@ -720,7 +720,7 @@ def _site_section(default_city="Paris", default_country="France"):
                 help="Leave 0 to auto-fetch the USGS Heath et al. 2020 mosaic value.")
             site_class_options = ["", "A", "B", "C", "D", "E"]
             site_class = st.selectbox(
-                "EC8 site class (used by design_spectrum, estimate_loss)",
+                "EC8 site class (used by compute_surface_spectrum, estimate_loss)",
                 site_class_options, index=0, key="site_class",
                 help="A=rock/800, B=560, C=270, D=150, E=100 m/s.")
 
@@ -830,7 +830,7 @@ def _gmm_section():
 | `Non-Subduction Deep` | Vrancea zone (Romania / Moldova) — controls Bucharest, Chișinău | `BCHydroESHM20SSlab` (ESHM20 default), `ManeaEtAl2021` (region-specific, recommended) |
 | `Volcanic` | Southern Italy (Etna, Aeolian), Iceland rifts | `LanzanoLuzi2019shallow`, `FaccioliEtAl2010` |
 
-Any class registered in `openquake.hazardlib.gsim` is accepted; check `list_gmpes` for the full active list at your site. Weights per TRT auto-normalise to 1.0.
+Any class registered in `openquake.hazardlib.gsim` is accepted; check `get_gmpes` for the full active list at your site. Weights per TRT auto-normalise to 1.0.
             """)
 
         st.markdown(
@@ -1095,13 +1095,6 @@ def _workspace_tools(shared: dict, gmm_override) -> list[tuple[str, dict]]:
             if gmm_override is not None: args["gmpe_override"] = gmm_override
             queued.append(("compute_uhs", args))
 
-        on = _tool_block("compute_spectrum — Full response spectrum (SA + SD + optional PGV)",
-                          "spec")
-        if on:
-            pgv = st.checkbox("Include PGV", value=True, key="spec_pgv")
-            args = {**shared, "include_pgv": pgv}
-            if gmm_override is not None: args["gmpe_override"] = gmm_override
-            queued.append(("compute_spectrum", args))
 
         on = _tool_block("compute_cms — Conditional Mean Spectrum (with disaggregation)",
                           "cms")
@@ -1135,12 +1128,12 @@ def _workspace_tools(shared: dict, gmm_override) -> list[tuple[str, dict]]:
     # ---- Vulnerability / Risk ----
     st.markdown("### 🏚️ Vulnerability & Risk")
     with st.container():
-        on = _tool_block("compute_fragility — Lognormal fragility for a building class",
+        on = _tool_block("get_fragility — ESRM20 lognormal fragility for a building class",
                           "frag")
         if on:
             building = _tax_picker("Building type", "frag_bt")
             n_pts = st.slider("Sample points on the curve", 20, 200, 50, step=10, key="frag_n")
-            queued.append(("compute_fragility",
+            queued.append(("get_fragility",
                             {"building_type": building, "n_points": n_pts}))
 
         on = _tool_block("compute_damage — Damage-state probabilities at site hazard",
@@ -1199,7 +1192,7 @@ def _workspace_tools(shared: dict, gmm_override) -> list[tuple[str, dict]]:
     # ---- Workflows ----
     st.markdown("### 🛠️ Engineering workflows")
     with st.container():
-        on = _tool_block("design_spectrum — EC8 design spectrum + CMS",
+        on = _tool_block("compute_surface_spectrum — site-amplified surface spectrum + CMS",
                           "design")
         if on:
             include_cms = st.checkbox("Include CMS overlay", value=True, key="design_cms")
@@ -1208,7 +1201,7 @@ def _workspace_tools(shared: dict, gmm_override) -> list[tuple[str, dict]]:
                 options=get_sa_periods(), value=1.0, key="design_tstar")
             args = {**shared, "T_star": float(tstar), "include_cms": include_cms}
             if gmm_override is not None: args["gmpe_override"] = gmm_override
-            queued.append(("design_spectrum", args))
+            queued.append(("compute_surface_spectrum", args))
 
         on = _tool_block("estimate_loss — full workflow: PSHA → fragility → AAL",
                           "loss")
@@ -1320,18 +1313,18 @@ def _workspace_tools(shared: dict, gmm_override) -> list[tuple[str, dict]]:
             queued.append(("get_city_location",
                             {"city": shared["city"], "country": shared.get("country", "")}))
 
-        on = _tool_block("list_gmpes — active GMM logic tree at this site + custom-GMM contract",
+        on = _tool_block("get_gmpes — active GMM logic tree at this site + custom-GMM contract",
                           "gmpes")
         if on:
             args = {}
             if "latitude" in shared:  args["latitude"]  = shared["latitude"]
             if "longitude" in shared: args["longitude"] = shared["longitude"]
-            queued.append(("list_gmpes", args))
+            queued.append(("get_gmpes", args))
 
-        on = _tool_block("list_building_types — show every alias the server knows",
+        on = _tool_block("get_building_types — show every alias the server knows",
                           "lbt")
         if on:
-            queued.append(("list_building_types", {}))
+            queued.append(("get_building_types", {}))
 
         on = _tool_block("cache_stats — show L0/L1 cache statistics", "cs")
         if on:
@@ -1342,10 +1335,10 @@ def _workspace_tools(shared: dict, gmm_override) -> list[tuple[str, dict]]:
         if on:
             queued.append(("session_store_clear", {}))
 
-        on = _tool_block("download_eshm20_data — one-time NRML file download to ~/.eshm20_cache",
+        on = _tool_block("get_eshm20_data — one-time NRML file download to ~/.eshm20_cache",
                           "dl")
         if on:
-            queued.append(("download_eshm20_data", {}))
+            queued.append(("get_eshm20_data", {}))
 
     return queued
 

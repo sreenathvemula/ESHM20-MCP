@@ -33,11 +33,11 @@ This skill enables you to query the **2020 European Seismic Hazard Model (ESHM20
 
 ---
 
-## The 25 Tools — What to Ask
+## The 24 Tools — What to Ask
 
 ### Setup & Discovery
 
-**`download_eshm20_data`**  
+**`get_eshm20_data`**  
 > "Download the ESHM20 source files to local cache."  
 Run once before first computation. All subsequent calls read from disk — no internet needed.
 
@@ -57,7 +57,7 @@ Evicts all L0 entries. Use after changing Vs30 assumptions or source model files
 > "Help." / "How do I compute a design spectrum?" / "What tools are available?"  
 Discovery tool. No topic = full overview. `topic=compute_cms` = detailed guidance.
 
-**`list_gmpes`**  
+**`get_gmpes`**  
 > "Which GMMs apply at this site?" / "How do I provide a custom GMM?"  
 Returns the active ESHM20 GMPE logic tree per TRT for the user's site or region, plus the custom-GMM contract (signature, units, supported TRTs, copy-paste templates).
 
@@ -75,10 +75,6 @@ Returns PGA (g), optionally PGV (cm/s), at bedrock (Vs30=800 m/s) and site Vs30.
 > "What is the SA(1.0s) in Bucharest for a 2475-year return period?"  
 Returns SA(T) and SD(T) at all 17 ESHM20 periods (0.05–5.0 s) + PGA, bedrock and surface. Emits a UHS plot in log-log axes.
 
-**`compute_spectrum`**  
-> "Full response spectrum for Madrid, 975-year return period, including PGV."  
-Most complete single call: PGA, SA(T), SD(T), PGV at bedrock and surface. Emits a bedrock+surface spectrum plot.
-
 **`compute_cms`**  
 > "Conditional Mean Spectrum for Rome, T*=0.5s, 475-year return period."  
 > "CMS for an RC mid-rise building in Thessaloniki." *(T* auto-set from building fragility IMT)*  
@@ -88,7 +84,7 @@ Returns CMS, conditional sigma, UHS, and M–R–ε disaggregation. Plot shows C
 
 ### Vulnerability & Risk
 
-**`compute_fragility`**  
+**`get_fragility`**  
 > "Show fragility curves for an unreinforced masonry building."  
 > "What is the probability of complete damage at 0.3 g for RC_midrise?"  
 Pure lookup — no PSHA needed. Returns lognormal fragility parameters and P(DS≥ds | IML) curves for 4 damage states. Emits a 4-line fragility plot.
@@ -103,7 +99,7 @@ Returns P(slight/moderate/extensive/complete) and expected loss ratio at the sit
 > "AAL and return-period losses for masonry building in Athens, structural loss."  
 Returns AAL (ratio and €), losses at 50/100/200/475/975/2475 yr return periods. Replacement cost auto-fetched from ESRM20 if not provided. Emits a loss-by-return-period bar chart. **Stateful:** reuses L0.
 
-**`list_building_types`**  
+**`get_building_types`**  
 > "What building types are available?" / "List all taxonomy aliases."  
 Returns alias → GEM v3.1 taxonomy code table. Use to find the right `building_type` value.
 
@@ -115,10 +111,10 @@ Returns building counts, replacement costs, occupants from ESRM20 by occupancy t
 
 ### Engineering Workflows (One-Call Pipelines)
 
-**`design_spectrum`** *(structural design)*  
-> "Design spectrum for Madrid, EC8 site class C, 475-year return period."  
-> "Design spectrum for Istanbul with CMS at T*=1.0 s."  
-One call → geocoding + USGS Vs30 + PSHA bedrock + PSHA surface + EC8 site parameters + CMS. Complete code-compliant design spectrum. Plot shows design spectrum with optional CMS overlay.
+**`compute_surface_spectrum`** *(site-specific spectrum)*  
+> "Surface response spectrum for Madrid, EC8 site class C, 475-year return period."  
+> "Site-specific spectrum for Istanbul with CMS at T*=1.0 s."  
+One call → geocoding + USGS Vs30 + PSHA bedrock + PSHA surface + EC8 site parameters + CMS. Site-amplified surface spectrum (UHS at the surface). Plot shows the surface spectrum with optional CMS overlay.
 
 **`estimate_loss`** *(risk assessment)*  
 > "Estimate losses for an unreinforced masonry building in Naples worth €800,000."  
@@ -192,7 +188,7 @@ You can replace any TRT's ground-motion model with your own. Pass a `gmpe_overri
 2. **OpenQuake-registered GMM dict**: `{trt: [{"model": "AkkarEtAlRjb2014", "weight": 0.5}, ...]}` — useful to swap in any class from `openquake.hazardlib.gsim`.
 3. **XML file** (path or string) following the OpenQuake `<logicTree applyToTectonicRegionType="...">` schema.
 
-The override is **always per-TRT**. TRTs absent from the override keep their ESHM20 defaults. The active LT (with branch weights) is logged on every PSHA call and is also retrievable through `list_gmpes`.
+The override is **always per-TRT**. TRTs absent from the override keep their ESHM20 defaults. The active LT (with branch weights) is logged on every PSHA call and is also retrievable through `get_gmpes`.
 
 ---
 
@@ -249,7 +245,7 @@ You can also pass a full GEM v3.1 taxonomy string directly as `building_type`.
 
 ### Structural Design
 ```
-1. design_spectrum(city, site_class, return_period, T_star)
+1. compute_surface_spectrum(city, site_class, return_period, T_star)
    → Full SA/SD spectrum + CMS + on-disk plot in one call
 ```
 
@@ -312,7 +308,7 @@ The MCP response additionally carries the rendered PNG as an `image` content blo
 ## Important Notes
 
 - **Underscores in all names are always preserved** — function names, variable names, parameter names, taxonomy strings, IMT keys (e.g. `SA(0.5)`, `SD(1.0)`), file names. Never silently drop or replace underscores.
-- **ESHM20 source files** are hosted at `gitlab.seismo.ethz.ch/efehr/eshm20`. Run `download_eshm20_data` once before first computation.
+- **ESHM20 source files** are hosted at `gitlab.seismo.ethz.ch/efehr/eshm20`. Run `get_eshm20_data` once before first computation.
 - **ESRM20 files** (exposure, fragility, vulnerability) are at `gitlab.seismo.ethz.ch/efehr/esrm20`. Fetched automatically when needed.
 - **Vs30 is always auto-fetched** from the USGS Global Vs30 Mosaic (topographic proxy). Override with `site_vs30` if you have a measured value.
 - **Fast mode** (default) uses the highest-weight ESHM20 logic-tree branch. Accuracy: within 10–15% of full logic-tree mean at 475 yr for active crustal sites.

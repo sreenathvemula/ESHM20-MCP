@@ -1,0 +1,85 @@
+{
+ "meta": {
+  "building_type": "RC_midrise",
+  "taxonomy": "CR-LFINF-CDM-0H4",
+  "loss_type": "structural"
+ },
+ "Rome": {
+  "lat": 41.9,
+  "lon": 12.5,
+  "country": "Italy",
+  "success": true,
+  "Vs30_m_s": 600.0,
+  "AAL_loss_ratio": 9.1788258e-05,
+  "AAL_currency": null,
+  "replacement_cost": null,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 218.5
+ },
+ "Tirana": {
+  "lat": 41.33,
+  "lon": 19.83,
+  "country": "Albania",
+  "success": true,
+  "Vs30_m_s": 311.0,
+  "AAL_loss_ratio": 0.002092909919,
+  "AAL_currency": 493.24,
+  "replacement_cost": 235671.88,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 1.8
+ },
+ "Sarajevo": {
+  "lat": 43.85,
+  "lon": 18.38,
+  "country": "Bosnia_and_Herzegovina",
+  "success": true,
+  "Vs30_m_s": 340.0,
+  "AAL_loss_ratio": 0.000318568246,
+  "AAL_currency": 49.51,
+  "replacement_cost": 155413.11,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 195.5
+ },
+ "Skopje": {
+  "lat": 41.99,
+  "lon": 21.43,
+  "country": "North_Macedonia",
+  "success": true,
+  "Vs30_m_s": 237.0,
+  "AAL_loss_ratio": 0.000989202455,
+  "AAL_currency": 134.18,
+  "replacement_cost": 135647.9,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 502.6
+ },
+ "Thessaloniki": {
+  "lat": 40.64,
+  "lon": 22.94,
+  "country": "Greece",
+  "success": true,
+  "Vs30_m_s": 554.0,
+  "AAL_loss_ratio": 0.000658597195,
+  "AAL_currency": 231.54,
+  "replacement_cost": 351559.98,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 353.7
+ },
+ "Izmir": {
+  "lat": 38.42,
+  "lon": 27.14,
+  "country": "Turkey",
+  "success": true,
+  "Vs30_m_s": 528.0,
+  "AAL_loss_ratio": 0.003231195647,
+  "AAL_currency": 478.44,
+  "replacement_cost": 148069.89,
+  "imt_used": "SA(1.0)",
+  "error": null,
+  "elapsed_s": 268.0
+ }
+}

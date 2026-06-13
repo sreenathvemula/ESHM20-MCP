@@ -325,6 +325,43 @@ def get_fallback_gmpe_lt(region: str) -> dict:
     return FALLBACK_GMPE_LT
 
 
+# ── ESHM20 geographic envelope ────────────────────────────────────────
+# Union of bounding boxes covering the ESHM20 model domain: the main
+# continental region plus the Atlantic-island sub-regions. A site outside
+# this union has no ESHM20 source model and must NOT be silently routed to
+# the 'main' region — the compute tools return an informative error instead
+# of extrapolating European sources to another continent.
+#
+# Boxes are deliberately generous (reject other continents, never a valid
+# European/Mediterranean site); each is (lat_min, lat_max, lon_min, lon_max).
+ESHM20_ENVELOPE_BOXES = (
+    (30.0, 73.0, -26.0, 46.0),    # main: Europe + Mediterranean + Türkiye + Iceland
+    (36.0, 40.5, -32.0, -24.0),   # Azores
+    (26.0, 30.5, -18.5, -12.5),   # Canary Islands
+    (31.5, 33.5, -17.5, -15.5),   # Madeira
+)
+
+
+def in_eshm20_envelope(lat: float, lon: float) -> bool:
+    """True if (lat, lon) falls inside the ESHM20 model domain."""
+    for la0, la1, lo0, lo1 in ESHM20_ENVELOPE_BOXES:
+        if la0 <= lat <= la1 and lo0 <= lon <= lo1:
+            return True
+    return False
+
+
+def eshm20_envelope_error(lat: float, lon: float, site_name: str = "") -> str:
+    """Informative out-of-envelope message for compute tools."""
+    where = f"'{site_name}' " if site_name else ""
+    return (
+        f"Site {where}({lat:.3f}°N, {lon:.3f}°E) lies outside the "
+        f"ESHM20 model domain (Europe, the Mediterranean, Türkiye, Iceland, "
+        f"and the Atlantic islands). No European source model applies here, so "
+        f"the request is declined rather than extrapolated. Provide a site "
+        f"within the ESHM20 coverage region."
+    )
+
+
 # Region routing
 def get_region_config(lat: float, lon: float) -> dict:
     if 62.0 <= lat <= 67.5 and -25.0 <= lon <= -12.5:

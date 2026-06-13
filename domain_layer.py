@@ -32,7 +32,7 @@ ScenarioWorkflow
 
 Usage:
     from domain_layer import domain
-    result = domain.design_spectrum({"city": "Athens", "site_class": "C"})
+    result = domain.surface_spectrum({"city": "Athens", "site_class": "C"})
     result = domain.estimate_loss({"city": "Istanbul", "building_type": "masonry_unreinf"})
     result = domain.evaluate_retrofit({"city": "Lisbon",
                                        "baseline_building": "masonry_unreinf",
@@ -317,6 +317,13 @@ def _resolve_site_and_vs30(
             "Provide 'city' or 'latitude' + 'longitude'."
         )
 
+    # Geographic-envelope guard: refuse sites outside the ESHM20 domain
+    # rather than silently routing them to the 'main' European model.
+    from config import in_eshm20_envelope, eshm20_envelope_error
+    if not in_eshm20_envelope(lat, lon):
+        return lat, lon, site_name, loc_src, None, None, \
+            eshm20_envelope_error(lat, lon, site_name)
+
     # Vs30 — user override wins over USGS.
     user_vs30 = args.get("site_vs30")
     if user_vs30 is not None and str(user_vs30).strip() != "":
@@ -479,7 +486,7 @@ class DesignSpectrumWorkflow:
 
         result = {
             "success"              : True,
-            "workflow"             : "design_spectrum",
+            "workflow"             : "surface_spectrum",
             "city"                 : site_name,
             "latitude"             : round(lat, 4),
             "longitude"            : round(lon, 4),
@@ -525,7 +532,7 @@ class DesignSpectrumWorkflow:
                 "SD_cm"   : rock["SD_cm"],
             },
 
-            "design_spectrum": {
+            "surface_spectrum": {
                 "Vs30_m_s": vs30,
                 "SA_g"    : site_spec["SA_g"],
                 "SD_cm"   : site_spec["SD_cm"],
@@ -1098,7 +1105,7 @@ class DomainLayer:
     """
     Facade exposing all engineering workflows through one interface.
 
-        domain.design_spectrum({"city": "Athens", "site_class": "C"})
+        domain.surface_spectrum({"city": "Athens", "site_class": "C"})
         domain.estimate_loss({"city": "Istanbul", "building_type": "masonry_unreinf",
                                "replacement_cost": 2_000_000})
         domain.evaluate_retrofit({"city": "Lisbon",
@@ -1114,7 +1121,7 @@ class DomainLayer:
         self._retrofit = RetrofitWorkflow()
         self._scenario = ScenarioWorkflow()
 
-    def design_spectrum(self, args: dict) -> dict:
+    def surface_spectrum(self, args: dict) -> dict:
         """City + EC8 site class → design spectrum + CMS + site amplification."""
         return self._design.run(args)
 

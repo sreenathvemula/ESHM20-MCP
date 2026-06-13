@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-"""Round 4 edits to the main manuscript document.xml:
+"""Round 4 edits to the main manuscript document.xml — Figure 8 only.
 
-  1. Abstract: headline PSA agreement -> meaningful-hazard subset (~11 %).
-  2. Validation paragraph: add the filtered statistic (57 cities, PGA>0.01 g,
-     Vrancea outliers removed) that substantiates the abstract figure.
-  3. Conclusion: align the headline agreement with the abstract.
-  4. Section 3.5 + Figure 8 caption: describe the new two-panel figure
-     (a) mid-rise RC, (b) low-rise unreinforced masonry.
-  5. Figure 8 embedded-image height: 4625921 -> 2702262 EMU (1x2 is wider
-     and much shorter than the old single-panel map).
+Turns the single-panel regional AAL map into a 1x2 comparison:
+  (a) mid-rise reinforced concrete (CR-LFINF-CDM-0H4)
+  (b) low-rise unreinforced masonry (MUR-CL99-LWAL-DNO-H2)
+plus the matching Section 3.5 text, the caption, and the embedded-image
+height (the 1x2 is wider and much shorter than the old single panel).
+
+The 475-yr PSA-agreement figure stays at the original ~13 % over all 73
+cities (no engineering-relevant-subset variant) — that text is untouched.
 
 Usage:  python edit_manuscript_round4.py <unpacked_dir>
 """
@@ -29,36 +29,7 @@ def sub(old, new, tag=""):
     done.append(tag)
 
 
-# 1 -------- Abstract: 13 % (all cities) -> ~11 % (engineering-relevant) ----
-sub("the replicated 475-year spectral accelerations agree with the official "
-    "values within about 13 % on average, and a complete hazard-to-loss "
-    "estimate runs within minutes.",
-    "the replicated 475-year spectral accelerations agree with the official "
-    "values to within about 11 % on average at sites of engineering-relevant "
-    "hazard, and a complete hazard-to-loss estimate runs within minutes.",
-    tag="abstract-agreement")
-
-# 2 -------- Validation paragraph: append the filtered statistic ------------
-sub("and the agreement at the 2,475-year return period is comparable.",
-    "and the agreement at the 2,475-year return period is comparable. "
-    "Restricting the comparison to the fifty-seven cities of "
-    "engineering-relevant hazard (475-year PGA above 0.01 g) and setting "
-    "aside the two Vrancea intermediate-depth outliers (Bucharest and "
-    "Chișinău; Section 3.3), the mean agreement tightens to about "
-    "11 % (mean absolute ln-residual 0.10); the residual elsewhere is "
-    "dominated by near-zero-hazard cratonic sites, where a small absolute "
-    "difference becomes a large relative one.",
-    tag="validation-filtered")
-
-# 3 -------- Conclusion: align headline with the abstract -------------------
-sub("the server reproduces 475-year spectral accelerations within about "
-    "13 % on average, and the few high-residual sites trace to long-tail",
-    "the server reproduces 475-year spectral accelerations to within about "
-    "11 % on average at sites of engineering-relevant hazard, and the few "
-    "high-residual sites trace to long-tail",
-    tag="conclusion-agreement")
-
-# 4 -------- Section 3.5: two-panel figure ----------------------------------
+# Section 3.5: two-panel figure
 sub("Moldova yields the average-annual-loss map of Figure 8. Holding the "
     "building class fixed isolates the hazard and site contribution to "
     "risk: the structural AAL ratio spans",
@@ -85,7 +56,7 @@ sub("as a single low-ductility class at high-hazard city centers should",
     "as representative residential classes at high-hazard city centers should",
     tag="3.5-class-plural")
 
-# 5 -------- Figure 8 caption ------------------------------------------------
+# Figure 8 caption
 sub("Average annual structural loss ratio for a fixed mid-rise "
     "reinforced-concrete class (CR-LFINF-CDM-0H4) at a south-eastern-European "
     "city panel, computed by convolving each city&#x2019;s surface hazard "
@@ -100,7 +71,7 @@ sub("Average annual structural loss ratio for a fixed mid-rise "
     "single colour scale.",
     tag="cap-fig8-twopanel")
 
-# 6 -------- Figure 8 image height (1x2 is much shorter) --------------------
+# Figure 8 image height (1x2 is much shorter)
 DIM_OLD = 'cx="5938520" cy="4625921"'
 DIM_NEW = 'cx="5938520" cy="2702262"'
 n_dim = s.count(DIM_OLD)

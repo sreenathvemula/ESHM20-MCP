@@ -102,7 +102,7 @@ Cache lookup order for every hazard computation:
 
 ## Computation Mode
 
-### `fast` (the only current mode)
+### `fast`mode
 
 Loads the top-`N_ASM` (default 3) area-source model (ASM) branches and top-`N_FSM` (default 2) fault-source model (FSM) branches by logic-tree weight. Each family is rescaled so its weights sum to 0.5. Shared source types (deep, volcanic, interface, twin-graben, SSM point sources) are loaded once at their aggregated LT weight.
 

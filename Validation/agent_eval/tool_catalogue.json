@@ -1,0 +1,1110 @@
+[
+  {
+    "name": "get_eshm20_data",
+    "description": "Pre-download ESHM20 XML files to cache. Run once before first computation.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "source_dirs": {
+          "type": "boolean",
+          "description": "Download branch XMLs (default true)."
+        }
+      }
+    }
+  },
+  {
+    "name": "get_city_location",
+    "description": "Geocode a European city to lat/lon.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "city"
+      ]
+    }
+  },
+  {
+    "name": "compute_hazard",
+    "description": "PGA (and optionally PGV) at bedrock + surface. Use for quick single-number hazard checks. STATEFUL: L0 cached.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "European city name"
+        },
+        "country": {
+          "type": "string",
+          "description": "Country hint for geocoding"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Override latitude (decimal degrees)"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Override longitude (decimal degrees)"
+        },
+        "return_period": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 100000,
+          "description": "Return period in years (default 475; 10–100000)"
+        },
+        "site_vs30": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Surface site Vs30 in m/s (100–2000). If provided, overrides the USGS Vs30 lookup — use this when an engineering study requires a specific site class (e.g. 760 for EC8 B)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "fast"
+          ],
+          "default": "fast",
+          "description": "Hazard mode. Only 'fast' is supported. Any other value returns an 'unsupported hazard mode' error."
+        },
+        "n_asm": {
+          "type": "integer",
+          "description": "Top ASM branches to retain (default FAST_N_ASM)."
+        },
+        "n_fsm": {
+          "type": "integer",
+          "description": "Top FSM branches to retain (default FAST_N_FSM)."
+        },
+        "gmpe_mode": {
+          "type": "string",
+          "enum": [
+            "1",
+            "3"
+          ],
+          "description": "GMPE selection per TRT: '1' = central branch (default), '3' = 3-branch Gauss-Hermite weighted mean."
+        },
+        "gmpe_override": {
+          "description": "User-supplied GMPE logic tree that replaces the ESHM20 default for this call. Accepts: (a) a Python dict {trt: [{model: 'OpenQuakeGSIMClass', weight: w}, ...]} keyed by TRT name ('Shallow Default', 'Craton', 'Subduction Interface', 'Subduction Inslab', 'Non-Subduction Deep', 'Volcanic', or an alias such as 'active shallow crust'); (b) a path to an OpenQuake <logicTree> XML file; or (c) the XML content as a string. Weights are renormalised to 1.0 if needed. GSIM strings may carry OpenQuake-style parameters in square brackets, e.g. 'KothaEtAl2020ESHM20[sigma_mu_epsilon=1.0]'. The override is validated (TRT-name resolution + OpenQuake GSIM-class instantiation) before any PSHA is run; bad inputs return an explicit error."
+        },
+        "include_pgv": {
+          "type": "boolean",
+          "description": "Also compute PGV (default false)"
+        }
+      }
+    }
+  },
+  {
+    "name": "compute_uhs",
+    "description": "Uniform Hazard Spectrum SA(T) at all 17 periods, at bedrock and at the surface. Use for spectrum requests ('give me the spectrum', 'UHS', 'response spectrum at Tr'). STATEFUL: L0 cached.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "European city name"
+        },
+        "country": {
+          "type": "string",
+          "description": "Country hint for geocoding"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Override latitude (decimal degrees)"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Override longitude (decimal degrees)"
+        },
+        "return_period": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 100000,
+          "description": "Return period in years (default 475; 10–100000)"
+        },
+        "site_vs30": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Surface site Vs30 in m/s (100–2000). If provided, overrides the USGS Vs30 lookup — use this when an engineering study requires a specific site class (e.g. 760 for EC8 B)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "fast"
+          ],
+          "default": "fast",
+          "description": "Hazard mode. Only 'fast' is supported. Any other value returns an 'unsupported hazard mode' error."
+        },
+        "n_asm": {
+          "type": "integer",
+          "description": "Top ASM branches to retain (default FAST_N_ASM)."
+        },
+        "n_fsm": {
+          "type": "integer",
+          "description": "Top FSM branches to retain (default FAST_N_FSM)."
+        },
+        "gmpe_mode": {
+          "type": "string",
+          "enum": [
+            "1",
+            "3"
+          ],
+          "description": "GMPE selection per TRT: '1' = central branch (default), '3' = 3-branch Gauss-Hermite weighted mean."
+        },
+        "gmpe_override": {
+          "description": "User-supplied GMPE logic tree that replaces the ESHM20 default for this call. Accepts: (a) a Python dict {trt: [{model: 'OpenQuakeGSIMClass', weight: w}, ...]} keyed by TRT name ('Shallow Default', 'Craton', 'Subduction Interface', 'Subduction Inslab', 'Non-Subduction Deep', 'Volcanic', or an alias such as 'active shallow crust'); (b) a path to an OpenQuake <logicTree> XML file; or (c) the XML content as a string. Weights are renormalised to 1.0 if needed. GSIM strings may carry OpenQuake-style parameters in square brackets, e.g. 'KothaEtAl2020ESHM20[sigma_mu_epsilon=1.0]'. The override is validated (TRT-name resolution + OpenQuake GSIM-class instantiation) before any PSHA is run; bad inputs return an explicit error."
+        }
+      }
+    }
+  },
+  {
+    "name": "compute_cms",
+    "description": "Conditional Mean Spectrum. STATEFUL: if compute_hazard/spectrum already ran for this site, hcurves are reused from L0 and PSHA is skipped (~5 s vs ~15 s).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "European city name"
+        },
+        "country": {
+          "type": "string",
+          "description": "Country hint for geocoding"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Override latitude (decimal degrees)"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Override longitude (decimal degrees)"
+        },
+        "return_period": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 100000,
+          "description": "Return period in years (default 475; 10–100000)"
+        },
+        "site_vs30": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Surface site Vs30 in m/s (100–2000). If provided, overrides the USGS Vs30 lookup — use this when an engineering study requires a specific site class (e.g. 760 for EC8 B)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "fast"
+          ],
+          "default": "fast",
+          "description": "Hazard mode. Only 'fast' is supported. Any other value returns an 'unsupported hazard mode' error."
+        },
+        "n_asm": {
+          "type": "integer",
+          "description": "Top ASM branches to retain (default FAST_N_ASM)."
+        },
+        "n_fsm": {
+          "type": "integer",
+          "description": "Top FSM branches to retain (default FAST_N_FSM)."
+        },
+        "gmpe_mode": {
+          "type": "string",
+          "enum": [
+            "1",
+            "3"
+          ],
+          "description": "GMPE selection per TRT: '1' = central branch (default), '3' = 3-branch Gauss-Hermite weighted mean."
+        },
+        "gmpe_override": {
+          "description": "User-supplied GMPE logic tree that replaces the ESHM20 default for this call. Accepts: (a) a Python dict {trt: [{model: 'OpenQuakeGSIMClass', weight: w}, ...]} keyed by TRT name ('Shallow Default', 'Craton', 'Subduction Interface', 'Subduction Inslab', 'Non-Subduction Deep', 'Volcanic', or an alias such as 'active shallow crust'); (b) a path to an OpenQuake <logicTree> XML file; or (c) the XML content as a string. Weights are renormalised to 1.0 if needed. GSIM strings may carry OpenQuake-style parameters in square brackets, e.g. 'KothaEtAl2020ESHM20[sigma_mu_epsilon=1.0]'. The override is validated (TRT-name resolution + OpenQuake GSIM-class instantiation) before any PSHA is run; bad inputs return an explicit error."
+        },
+        "T_star": {
+          "type": "number",
+          "description": "Conditioning period in seconds (default 1.0)."
+        }
+      }
+    }
+  },
+  {
+    "name": "get_fragility",
+    "description": "ESRM20 fragility curves P(DS≥ds|IML). Pure lookup — no PSHA needed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "building_type": {
+          "type": "string",
+          "description": "Building alias or GEM taxonomy (default 'RC_mid_rise')."
+        },
+        "n_points": {
+          "type": "integer",
+          "description": "IML curve points (default 50)"
+        }
+      }
+    }
+  },
+  {
+    "name": "compute_damage",
+    "description": "Damage state probabilities. STATEFUL: L0 hit if hazard already computed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "European city name"
+        },
+        "country": {
+          "type": "string",
+          "description": "Country hint for geocoding"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Override latitude (decimal degrees)"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Override longitude (decimal degrees)"
+        },
+        "return_period": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 100000,
+          "description": "Return period in years (default 475; 10–100000)"
+        },
+        "site_vs30": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Surface site Vs30 in m/s (100–2000). If provided, overrides the USGS Vs30 lookup — use this when an engineering study requires a specific site class (e.g. 760 for EC8 B)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "fast"
+          ],
+          "default": "fast",
+          "description": "Hazard mode. Only 'fast' is supported. Any other value returns an 'unsupported hazard mode' error."
+        },
+        "n_asm": {
+          "type": "integer",
+          "description": "Top ASM branches to retain (default FAST_N_ASM)."
+        },
+        "n_fsm": {
+          "type": "integer",
+          "description": "Top FSM branches to retain (default FAST_N_FSM)."
+        },
+        "gmpe_mode": {
+          "type": "string",
+          "enum": [
+            "1",
+            "3"
+          ],
+          "description": "GMPE selection per TRT: '1' = central branch (default), '3' = 3-branch Gauss-Hermite weighted mean."
+        },
+        "gmpe_override": {
+          "description": "User-supplied GMPE logic tree that replaces the ESHM20 default for this call. Accepts: (a) a Python dict {trt: [{model: 'OpenQuakeGSIMClass', weight: w}, ...]} keyed by TRT name ('Shallow Default', 'Craton', 'Subduction Interface', 'Subduction Inslab', 'Non-Subduction Deep', 'Volcanic', or an alias such as 'active shallow crust'); (b) a path to an OpenQuake <logicTree> XML file; or (c) the XML content as a string. Weights are renormalised to 1.0 if needed. GSIM strings may carry OpenQuake-style parameters in square brackets, e.g. 'KothaEtAl2020ESHM20[sigma_mu_epsilon=1.0]'. The override is validated (TRT-name resolution + OpenQuake GSIM-class instantiation) before any PSHA is run; bad inputs return an explicit error."
+        },
+        "building_type": {
+          "type": "string",
+          "description": "Building alias or GEM taxonomy (default 'RC_mid_rise')."
+        },
+        "replacement_cost": {
+          "type": "number",
+          "description": "Replacement cost (any currency)."
+        }
+      }
+    }
+  },
+  {
+    "name": "compute_risk",
+    "description": "Average Annual Loss. STATEFUL: L0 hit if hazard already computed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "European city name"
+        },
+        "country": {
+          "type": "string",
+          "description": "Country hint for geocoding"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Override latitude (decimal degrees)"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Override longitude (decimal degrees)"
+        },
+        "return_period": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 100000,
+          "description": "Return period in years (default 475; 10–100000)"
+        },
+        "site_vs30": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Surface site Vs30 in m/s (100–2000). If provided, overrides the USGS Vs30 lookup — use this when an engineering study requires a specific site class (e.g. 760 for EC8 B)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "fast"
+          ],
+          "default": "fast",
+          "description": "Hazard mode. Only 'fast' is supported. Any other value returns an 'unsupported hazard mode' error."
+        },
+        "n_asm": {
+          "type": "integer",
+          "description": "Top ASM branches to retain (default FAST_N_ASM)."
+        },
+        "n_fsm": {
+          "type": "integer",
+          "description": "Top FSM branches to retain (default FAST_N_FSM)."
+        },
+        "gmpe_mode": {
+          "type": "string",
+          "enum": [
+            "1",
+            "3"
+          ],
+          "description": "GMPE selection per TRT: '1' = central branch (default), '3' = 3-branch Gauss-Hermite weighted mean."
+        },
+        "gmpe_override": {
+          "description": "User-supplied GMPE logic tree that replaces the ESHM20 default for this call. Accepts: (a) a Python dict {trt: [{model: 'OpenQuakeGSIMClass', weight: w}, ...]} keyed by TRT name ('Shallow Default', 'Craton', 'Subduction Interface', 'Subduction Inslab', 'Non-Subduction Deep', 'Volcanic', or an alias such as 'active shallow crust'); (b) a path to an OpenQuake <logicTree> XML file; or (c) the XML content as a string. Weights are renormalised to 1.0 if needed. GSIM strings may carry OpenQuake-style parameters in square brackets, e.g. 'KothaEtAl2020ESHM20[sigma_mu_epsilon=1.0]'. The override is validated (TRT-name resolution + OpenQuake GSIM-class instantiation) before any PSHA is run; bad inputs return an explicit error."
+        },
+        "building_type": {
+          "type": "string",
+          "description": "Building alias or GEM taxonomy (default 'RC_mid_rise')."
+        },
+        "replacement_cost": {
+          "type": "number",
+          "description": "Replacement cost (any currency)."
+        },
+        "loss_type": {
+          "type": "string",
+          "enum": [
+            "structural",
+            "occupants"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "get_building_types",
+    "description": "List available building types and GEM taxonomy codes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "compute_surface_spectrum",
+    "description": "City + EC8 site class → site-amplified surface response spectrum (UHS at the surface) + CMS. STATEFUL: CMS reuses site hcurves computed in Step 2 (PSHA skipped).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "European city name"
+        },
+        "country": {
+          "type": "string",
+          "description": "Country hint for geocoding"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Override latitude (decimal degrees)"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Override longitude (decimal degrees)"
+        },
+        "return_period": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 100000,
+          "description": "Return period in years (default 475; 10–100000)"
+        },
+        "site_vs30": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Surface site Vs30 in m/s (100–2000). If provided, overrides the USGS Vs30 lookup — use this when an engineering study requires a specific site class (e.g. 760 for EC8 B)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "fast"
+          ],
+          "default": "fast",
+          "description": "Hazard mode. Only 'fast' is supported. Any other value returns an 'unsupported hazard mode' error."
+        },
+        "n_asm": {
+          "type": "integer",
+          "description": "Top ASM branches to retain (default FAST_N_ASM)."
+        },
+        "n_fsm": {
+          "type": "integer",
+          "description": "Top FSM branches to retain (default FAST_N_FSM)."
+        },
+        "gmpe_mode": {
+          "type": "string",
+          "enum": [
+            "1",
+            "3"
+          ],
+          "description": "GMPE selection per TRT: '1' = central branch (default), '3' = 3-branch Gauss-Hermite weighted mean."
+        },
+        "gmpe_override": {
+          "description": "User-supplied GMPE logic tree that replaces the ESHM20 default for this call. Accepts: (a) a Python dict {trt: [{model: 'OpenQuakeGSIMClass', weight: w}, ...]} keyed by TRT name ('Shallow Default', 'Craton', 'Subduction Interface', 'Subduction Inslab', 'Non-Subduction Deep', 'Volcanic', or an alias such as 'active shallow crust'); (b) a path to an OpenQuake <logicTree> XML file; or (c) the XML content as a string. Weights are renormalised to 1.0 if needed. GSIM strings may carry OpenQuake-style parameters in square brackets, e.g. 'KothaEtAl2020ESHM20[sigma_mu_epsilon=1.0]'. The override is validated (TRT-name resolution + OpenQuake GSIM-class instantiation) before any PSHA is run; bad inputs return an explicit error."
+        },
+        "site_class": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "E"
+          ]
+        },
+        "T_star": {
+          "type": "number",
+          "description": "CMS conditioning period (default 1.0)."
+        },
+        "include_cms": {
+          "type": "boolean",
+          "description": "Include CMS (default true)."
+        }
+      }
+    }
+  },
+  {
+    "name": "estimate_loss",
+    "description": "Building + value → AAL + damage. STATEFUL: ONE PSHA call for all steps.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "European city name"
+        },
+        "country": {
+          "type": "string",
+          "description": "Country hint for geocoding"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Override latitude (decimal degrees)"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Override longitude (decimal degrees)"
+        },
+        "return_period": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 100000,
+          "description": "Return period in years (default 475; 10–100000)"
+        },
+        "site_vs30": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Surface site Vs30 in m/s (100–2000). If provided, overrides the USGS Vs30 lookup — use this when an engineering study requires a specific site class (e.g. 760 for EC8 B)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "fast"
+          ],
+          "default": "fast",
+          "description": "Hazard mode. Only 'fast' is supported. Any other value returns an 'unsupported hazard mode' error."
+        },
+        "n_asm": {
+          "type": "integer",
+          "description": "Top ASM branches to retain (default FAST_N_ASM)."
+        },
+        "n_fsm": {
+          "type": "integer",
+          "description": "Top FSM branches to retain (default FAST_N_FSM)."
+        },
+        "gmpe_mode": {
+          "type": "string",
+          "enum": [
+            "1",
+            "3"
+          ],
+          "description": "GMPE selection per TRT: '1' = central branch (default), '3' = 3-branch Gauss-Hermite weighted mean."
+        },
+        "gmpe_override": {
+          "description": "User-supplied GMPE logic tree that replaces the ESHM20 default for this call. Accepts: (a) a Python dict {trt: [{model: 'OpenQuakeGSIMClass', weight: w}, ...]} keyed by TRT name ('Shallow Default', 'Craton', 'Subduction Interface', 'Subduction Inslab', 'Non-Subduction Deep', 'Volcanic', or an alias such as 'active shallow crust'); (b) a path to an OpenQuake <logicTree> XML file; or (c) the XML content as a string. Weights are renormalised to 1.0 if needed. GSIM strings may carry OpenQuake-style parameters in square brackets, e.g. 'KothaEtAl2020ESHM20[sigma_mu_epsilon=1.0]'. The override is validated (TRT-name resolution + OpenQuake GSIM-class instantiation) before any PSHA is run; bad inputs return an explicit error."
+        },
+        "site_class": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "E"
+          ]
+        },
+        "building_type": {
+          "type": "string",
+          "description": "Building alias or GEM taxonomy (default 'RC_mid_rise')."
+        },
+        "replacement_cost": {
+          "type": "number",
+          "description": "Replacement cost (any currency)."
+        },
+        "loss_type": {
+          "type": "string",
+          "enum": [
+            "structural",
+            "occupants"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "evaluate_retrofit",
+    "description": "Before/after building → risk reduction. STATEFUL: ONE PSHA for both buildings.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "European city name"
+        },
+        "country": {
+          "type": "string",
+          "description": "Country hint for geocoding"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Override latitude (decimal degrees)"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Override longitude (decimal degrees)"
+        },
+        "return_period": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 100000,
+          "description": "Return period in years (default 475; 10–100000)"
+        },
+        "site_vs30": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Surface site Vs30 in m/s (100–2000). If provided, overrides the USGS Vs30 lookup — use this when an engineering study requires a specific site class (e.g. 760 for EC8 B)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "fast"
+          ],
+          "default": "fast",
+          "description": "Hazard mode. Only 'fast' is supported. Any other value returns an 'unsupported hazard mode' error."
+        },
+        "n_asm": {
+          "type": "integer",
+          "description": "Top ASM branches to retain (default FAST_N_ASM)."
+        },
+        "n_fsm": {
+          "type": "integer",
+          "description": "Top FSM branches to retain (default FAST_N_FSM)."
+        },
+        "gmpe_mode": {
+          "type": "string",
+          "enum": [
+            "1",
+            "3"
+          ],
+          "description": "GMPE selection per TRT: '1' = central branch (default), '3' = 3-branch Gauss-Hermite weighted mean."
+        },
+        "gmpe_override": {
+          "description": "User-supplied GMPE logic tree that replaces the ESHM20 default for this call. Accepts: (a) a Python dict {trt: [{model: 'OpenQuakeGSIMClass', weight: w}, ...]} keyed by TRT name ('Shallow Default', 'Craton', 'Subduction Interface', 'Subduction Inslab', 'Non-Subduction Deep', 'Volcanic', or an alias such as 'active shallow crust'); (b) a path to an OpenQuake <logicTree> XML file; or (c) the XML content as a string. Weights are renormalised to 1.0 if needed. GSIM strings may carry OpenQuake-style parameters in square brackets, e.g. 'KothaEtAl2020ESHM20[sigma_mu_epsilon=1.0]'. The override is validated (TRT-name resolution + OpenQuake GSIM-class instantiation) before any PSHA is run; bad inputs return an explicit error."
+        },
+        "site_class": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "E"
+          ]
+        },
+        "baseline_building": {
+          "type": "string"
+        },
+        "retrofitted_building": {
+          "type": "string"
+        },
+        "replacement_cost": {
+          "type": "number",
+          "description": "Replacement cost (any currency)."
+        }
+      }
+    }
+  },
+  {
+    "name": "compute_scenario",
+    "description": "Deterministic M+R+Vs30 scenario → spectrum + damage. No source model needed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "magnitude": {
+          "type": "number",
+          "minimum": 4.0,
+          "maximum": 9.5
+        },
+        "distance_km": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "vs30": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 2000
+        },
+        "tectonic_region": {
+          "type": "string"
+        },
+        "building_type": {
+          "type": "string",
+          "description": "Building alias or GEM taxonomy (default 'RC_mid_rise')."
+        },
+        "replacement_cost": {
+          "type": "number",
+          "description": "Replacement cost (any currency)."
+        }
+      }
+    }
+  },
+  {
+    "name": "cache_stats",
+    "description": "L0 SessionStore + L1 HazardCache + source cache statistics.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "session_store_clear",
+    "description": "Evict all L0 SessionStore entries to force fresh PSHA on next call.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "get_city_exposure",
+    "description": "ESRM20 building stock for a city (count, taxonomy, replacement cost, occupants).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "European city name"
+        },
+        "country": {
+          "type": "string",
+          "description": "Country hint for geocoding"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Override latitude (decimal degrees)"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Override longitude (decimal degrees)"
+        },
+        "return_period": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 100000,
+          "description": "Return period in years (default 475; 10–100000)"
+        },
+        "site_vs30": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Surface site Vs30 in m/s (100–2000). If provided, overrides the USGS Vs30 lookup — use this when an engineering study requires a specific site class (e.g. 760 for EC8 B)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "fast"
+          ],
+          "default": "fast",
+          "description": "Hazard mode. Only 'fast' is supported. Any other value returns an 'unsupported hazard mode' error."
+        },
+        "n_asm": {
+          "type": "integer",
+          "description": "Top ASM branches to retain (default FAST_N_ASM)."
+        },
+        "n_fsm": {
+          "type": "integer",
+          "description": "Top FSM branches to retain (default FAST_N_FSM)."
+        },
+        "gmpe_mode": {
+          "type": "string",
+          "enum": [
+            "1",
+            "3"
+          ],
+          "description": "GMPE selection per TRT: '1' = central branch (default), '3' = 3-branch Gauss-Hermite weighted mean."
+        },
+        "gmpe_override": {
+          "description": "User-supplied GMPE logic tree that replaces the ESHM20 default for this call. Accepts: (a) a Python dict {trt: [{model: 'OpenQuakeGSIMClass', weight: w}, ...]} keyed by TRT name ('Shallow Default', 'Craton', 'Subduction Interface', 'Subduction Inslab', 'Non-Subduction Deep', 'Volcanic', or an alias such as 'active shallow crust'); (b) a path to an OpenQuake <logicTree> XML file; or (c) the XML content as a string. Weights are renormalised to 1.0 if needed. GSIM strings may carry OpenQuake-style parameters in square brackets, e.g. 'KothaEtAl2020ESHM20[sigma_mu_epsilon=1.0]'. The override is validated (TRT-name resolution + OpenQuake GSIM-class instantiation) before any PSHA is run; bad inputs return an explicit error."
+        },
+        "radius_km": {
+          "type": "number"
+        },
+        "occ_types": {
+          "type": "string"
+        },
+        "building_type": {
+          "type": "string",
+          "description": "Building alias or GEM taxonomy (default 'RC_mid_rise')."
+        }
+      }
+    }
+  },
+  {
+    "name": "select_records",
+    "description": "Ground-motion record selection from the Engineering Strong-Motion (ESM) database matching the Conditional Mean Spectrum at the site's conditioning period T*. Implements Baker & Lee (2018) / Jayaram, Lin & Baker (2011). Writes a .txt file with ESM waveform-download URLs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "city": {
+          "type": "string",
+          "description": "European city name"
+        },
+        "country": {
+          "type": "string",
+          "description": "Country hint for geocoding"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Override latitude (decimal degrees)"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Override longitude (decimal degrees)"
+        },
+        "return_period": {
+          "type": "number",
+          "minimum": 10,
+          "maximum": 100000,
+          "description": "Return period in years (default 475; 10–100000)"
+        },
+        "site_vs30": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Surface site Vs30 in m/s (100–2000). If provided, overrides the USGS Vs30 lookup — use this when an engineering study requires a specific site class (e.g. 760 for EC8 B)."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "fast"
+          ],
+          "default": "fast",
+          "description": "Hazard mode. Only 'fast' is supported. Any other value returns an 'unsupported hazard mode' error."
+        },
+        "n_asm": {
+          "type": "integer",
+          "description": "Top ASM branches to retain (default FAST_N_ASM)."
+        },
+        "n_fsm": {
+          "type": "integer",
+          "description": "Top FSM branches to retain (default FAST_N_FSM)."
+        },
+        "gmpe_mode": {
+          "type": "string",
+          "enum": [
+            "1",
+            "3"
+          ],
+          "description": "GMPE selection per TRT: '1' = central branch (default), '3' = 3-branch Gauss-Hermite weighted mean."
+        },
+        "gmpe_override": {
+          "description": "User-supplied GMPE logic tree that replaces the ESHM20 default for this call. Accepts: (a) a Python dict {trt: [{model: 'OpenQuakeGSIMClass', weight: w}, ...]} keyed by TRT name ('Shallow Default', 'Craton', 'Subduction Interface', 'Subduction Inslab', 'Non-Subduction Deep', 'Volcanic', or an alias such as 'active shallow crust'); (b) a path to an OpenQuake <logicTree> XML file; or (c) the XML content as a string. Weights are renormalised to 1.0 if needed. GSIM strings may carry OpenQuake-style parameters in square brackets, e.g. 'KothaEtAl2020ESHM20[sigma_mu_epsilon=1.0]'. The override is validated (TRT-name resolution + OpenQuake GSIM-class instantiation) before any PSHA is run; bad inputs return an explicit error."
+        },
+        "building_type": {
+          "type": "string",
+          "description": "Building alias or GEM taxonomy (default 'RC_mid_rise')."
+        },
+        "n_records": {
+          "type": "integer",
+          "description": "Number of records to select (default 11)"
+        },
+        "T_star": {
+          "type": "number",
+          "description": "Conditioning period (s). Overrides building's T*"
+        },
+        "is_scaled": {
+          "type": "boolean",
+          "description": "Allow record scaling (default true)"
+        },
+        "max_scale": {
+          "type": "number",
+          "description": "Maximum scale factor (default 4.0)"
+        },
+        "min_mag": {
+          "type": "number"
+        },
+        "max_mag": {
+          "type": "number"
+        },
+        "min_distance_km": {
+          "type": "number"
+        },
+        "max_distance_km": {
+          "type": "number"
+        },
+        "min_vs30": {
+          "type": "number"
+        },
+        "max_vs30": {
+          "type": "number"
+        },
+        "component": {
+          "type": "string",
+          "enum": [
+            "rotd50",
+            "rotd100",
+            "u",
+            "v",
+            "w"
+          ],
+          "description": "Horizontal component definition (default rotd50)"
+        },
+        "max_events": {
+          "type": "integer",
+          "description": "ESM event-search cap (default 200)"
+        },
+        "max_records_pool": {
+          "type": "integer",
+          "description": "Candidate-record cap (default 5000)"
+        },
+        "max_records_per_event": {
+          "type": "integer",
+          "description": "Diversity cap: maximum records per ESM event kept in the candidate pool, ranked by closeness to disaggregation (M, R, Vs30). Default ⌈n/3⌉."
+        },
+        "n_trials": {
+          "type": "integer",
+          "description": "Monte-Carlo simulation trials (default 20)"
+        },
+        "n_loop": {
+          "type": "integer",
+          "description": "Greedy optimisation passes (default 2)"
+        },
+        "seed": {
+          "type": "integer",
+          "description": "RNG seed; 0 = random (default 0)"
+        },
+        "output_file": {
+          "type": "string",
+          "description": "Path to URL list output (.txt)"
+        },
+        "download_waveforms": {
+          "type": "boolean",
+          "description": "Also download the actual ESM waveforms (default true). Files are saved as a zip per record alongside the URL list."
+        },
+        "waveform_format": {
+          "type": "string",
+          "enum": [
+            "ascii",
+            "hdf5",
+            "mseed",
+            "sac"
+          ],
+          "description": "ESM eventdata format (default 'ascii'). 'ascii' returns a zip with one text file per component (NS/EW/V) plus XML metadata."
+        },
+        "extract_zip": {
+          "type": "boolean",
+          "description": "If true (default) and waveform_format='ascii', unzip each archive into a per-record folder so the 3-component text files are directly usable."
+        },
+        "waveform_data_type": {
+          "type": "string",
+          "enum": [
+            "ACC",
+            "VEL",
+            "DIS",
+            "SA",
+            "SD"
+          ],
+          "description": "ESM data-type (default 'ACC' = acceleration)."
+        },
+        "waveform_processing_type": {
+          "type": "string",
+          "enum": [
+            "CV",
+            "MP",
+            "AP"
+          ],
+          "description": "ESM processing-type. 'CV' = causal V1 (default), 'MP' = manual V2, 'AP' = automatic."
+        },
+        "waveform_dir": {
+          "type": "string",
+          "description": "Subfolder name under output_file's directory where waveforms are saved. Defaults to the URL-list filename stem."
+        },
+        "overwrite_existing": {
+          "type": "boolean",
+          "description": "If true, re-download even if a file already exists. Default false (resume-friendly)."
+        },
+        "start_time": {
+          "type": "string"
+        },
+        "end_time": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "set_preferences",
+    "description": "Set session-wide output preferences (inherited by every subsequent compute tool). Defaults: save_to_disk=true, inline_image=true, color_mode='default', palette='wong', plot_scale='log-log', auto_report=true. Use color_mode='cvd_safe' for colourblind-safe palettes (deuteranopia, protanopia, tritanopia, monochrome are also accepted).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "save_to_disk": {
+          "type": "boolean"
+        },
+        "output_dir": {
+          "type": "string"
+        },
+        "inline_image": {
+          "type": "boolean"
+        },
+        "color_mode": {
+          "type": "string",
+          "enum": [
+            "default",
+            "cvd_safe",
+            "deuteranopia",
+            "protanopia",
+            "tritanopia",
+            "monochrome"
+          ]
+        },
+        "palette": {
+          "type": "string",
+          "enum": [
+            "wong",
+            "ibm",
+            "viridis",
+            "cividis",
+            "tab10"
+          ]
+        },
+        "plot_scale": {
+          "type": "string",
+          "enum": [
+            "log-log",
+            "lin-log",
+            "lin-lin"
+          ]
+        },
+        "report_format": {
+          "type": "string",
+          "enum": [
+            "html"
+          ]
+        },
+        "auto_report": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_preferences",
+    "description": "Return the current session preferences snapshot.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "get_gmpes",
+    "description": "Return the active ESHM20 GMPE logic tree (which GMM applies to each TRT at the user's region) PLUS the contract a custom GMM must satisfy: function signature, inputs (mag, rjb, rrup, vs30, period), output (ln_sa_mean, ln_sa_sigma), supported TRT names, and copy-paste templates for callable / OQ-dict / XML overrides. Pass lat+lon to scope to a site, or region='main'/'iceland'/'swIslands'.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "region": {
+          "type": "string",
+          "enum": [
+            "main",
+            "iceland",
+            "swIslands"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "generate_report",
+    "description": "Render the accumulated session results (all sites, all tool calls) to a self-contained HTML file with embedded plots, value tables, and per-figure interpretation. Returns the path to the HTML.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "output_path": {
+          "type": "string",
+          "description": "Explicit output path (.html). If omitted, uses output_dir/report_<session_id>.html."
+        }
+      }
+    }
+  },
+  {
+    "name": "clear_report",
+    "description": "Empty the session report buffer (does not delete saved files).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "show_report_status",
+    "description": "List the entries currently queued in the session report buffer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "help",
+    "description": "Discovery tool. topic='' for overview; topic='<toolname>' for detail.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string"
+        }
+      }
+    }
+  }
+]

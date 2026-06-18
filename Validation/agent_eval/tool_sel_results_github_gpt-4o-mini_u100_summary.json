@@ -1,0 +1,31 @@
+{
+  "n_prompts": 104,
+  "trials_per_prompt": 1,
+  "n_trials": 104,
+  "pass@1": 0.7404,
+  "pass^1": 0.7404,
+  "bad_name_rate": 0.0,
+  "misroute_rate(call)": 0.0333,
+  "no_call_rate(call)": 0.2333,
+  "overcall_rate(guard)": 0.2143,
+  "per_category_pass@1": {
+    "adversarial": 0.571,
+    "ambiguous": 1.0,
+    "base_hazard": 1.0,
+    "cms": 0.571,
+    "custom_gmm": 0.0,
+    "damage": 0.857,
+    "discovery": 1.0,
+    "exposure": 0.857,
+    "fragility": 1.0,
+    "output_report": 1.0,
+    "record_sel": 1.0,
+    "retrofit": 0.429,
+    "risk_loss": 0.143,
+    "scenario": 0.857,
+    "uhs": 0.857
+  },
+  "model": "gpt-4o-mini",
+  "provider": "github",
+  "api_errors": 0
+}

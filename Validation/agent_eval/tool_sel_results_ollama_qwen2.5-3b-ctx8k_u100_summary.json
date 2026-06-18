@@ -1,0 +1,32 @@
+{
+  "n_prompts": 104,
+  "trials_per_prompt": 1,
+  "n_trials": 104,
+  "pass@1": 0.75,
+  "pass^1": 0.75,
+  "bad_name_rate": 0.0,
+  "misroute_rate(call)": 0.1444,
+  "no_call_rate(call)": 0.0444,
+  "overcall_rate(guard)": 0.6429,
+  "per_category_pass@1": {
+    "adversarial": 0.143,
+    "ambiguous": 0.571,
+    "base_hazard": 1.0,
+    "cms": 1.0,
+    "custom_gmm": 0.571,
+    "damage": 1.0,
+    "discovery": 1.0,
+    "exposure": 0.857,
+    "fragility": 0.714,
+    "output_report": 1.0,
+    "record_sel": 0.714,
+    "retrofit": 0.857,
+    "risk_loss": 0.429,
+    "scenario": 0.429,
+    "uhs": 1.0
+  },
+  "model": "qwen2.5-3b-ctx8k",
+  "provider": "ollama",
+  "api_errors": 0,
+  "note": "single trial per prompt at T=0.7; merged from resumed run pieces"
+}

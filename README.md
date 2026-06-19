@@ -454,6 +454,20 @@ python Validation/psa_validation.py       # regenerate the 73-city SHARE compari
 python Validation/val_eshm20_extras.py    # regenerate the 10-capital paper panel
 ```
 
+### Agentic tool selection and the skill description (`Validation/agent_eval/`)
+
+A separate evaluation isolates the agent's tool selection step — which endpoint it calls, and whether it should call one at all — from the numerical correctness checked above. A balanced set of 104 plain language prompts (`agent_eval_prompts_100.jsonl`; seven per capability, including deliberately out of scope and underspecified requests) is given to a model with the twenty four tool schemas attached, and the chosen tool and its arguments are scored against gold labels without executing any computation.
+
+Each model is run with and without the shipped skill description (`ESHM20-ESRM20-skill.md`) as the system prompt: OpenAI gpt-4o-mini, Claude Haiku 4.5, Claude Sonnet 4.6, and the locally served Qwen2.5-7B and Qwen2.5-3B. The skill removes calls to tools for requests the server cannot answer and for underspecified prompts — on Qwen2.5-7B it raises routing accuracy from 87% to 93%, and on Claude Sonnet 4.6 it reaches 96% with no out of scope or vague tool calls. Per model traces and summaries are pinned as `tool_sel_results_*.jsonl` and `_summary.json`.
+
+- **`run_tool_selection_eval.py`** — scores tool selection through an OpenAI compatible endpoint (GitHub Models, Ollama).
+- **`run_haiku_eval.py`**, **`run_batch_eval.py`** — native Anthropic SDK runners with prompt caching (real time and Batch API).
+- **`report_tool_selection.py`** — cross model comparison from the pinned traces.
+
+```bash
+python Validation/agent_eval/report_tool_selection.py   # cross model comparison
+```
+
 ***
 
 ## Repository Structure

@@ -1,0 +1,31 @@
+{
+  "n_prompts": 104,
+  "trials_per_prompt": 1,
+  "n_trials": 104,
+  "pass@1": 0.5673,
+  "pass^1": 0.5673,
+  "bad_name_rate": 0.0,
+  "misroute_rate(call)": 0.1609,
+  "no_call_rate(call)": 0.2874,
+  "overcall_rate(guard)": 0.3529,
+  "per_category_pass@1": {
+    "adversarial": 0.429,
+    "ambiguous": 0.857,
+    "base_hazard": 0.714,
+    "cms": 0.857,
+    "custom_gmm": 0.286,
+    "damage": 0.571,
+    "discovery": 0.857,
+    "exposure": 0.714,
+    "fragility": 0.714,
+    "output_report": 0.5,
+    "record_sel": 0.286,
+    "retrofit": 0.143,
+    "risk_loss": 0.429,
+    "scenario": 0.429,
+    "uhs": 0.714
+  },
+  "model": "ollama_qwen2.5-3b-ctx16k_u100skill",
+  "api_errors": 0,
+  "note": "scored against corrected gold labels (custom_gmm 0447/0448/0455 -> clarify); single trial, T=0.7"
+}

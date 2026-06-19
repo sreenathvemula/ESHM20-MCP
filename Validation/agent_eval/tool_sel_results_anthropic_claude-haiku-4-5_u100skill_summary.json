@@ -1,0 +1,31 @@
+{
+  "n_prompts": 104,
+  "trials_per_prompt": 1,
+  "n_trials": 104,
+  "pass@1": 0.8942,
+  "pass^1": 0.8942,
+  "bad_name_rate": 0.0,
+  "misroute_rate(call)": 0.023,
+  "no_call_rate(call)": 0.092,
+  "overcall_rate(guard)": 0.0588,
+  "per_category_pass@1": {
+    "adversarial": 0.857,
+    "ambiguous": 1.0,
+    "base_hazard": 1.0,
+    "cms": 1.0,
+    "custom_gmm": 0.714,
+    "damage": 1.0,
+    "discovery": 0.714,
+    "exposure": 1.0,
+    "fragility": 1.0,
+    "output_report": 0.833,
+    "record_sel": 1.0,
+    "retrofit": 0.714,
+    "risk_loss": 1.0,
+    "scenario": 0.571,
+    "uhs": 1.0
+  },
+  "model": "anthropic_claude-haiku-4-5_u100skill",
+  "api_errors": 0,
+  "note": "scored against corrected gold labels (custom_gmm 0447/0448/0455 -> clarify); single trial, T=0.7"
+}

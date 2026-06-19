@@ -2,18 +2,18 @@
   "n_prompts": 104,
   "trials_per_prompt": 1,
   "n_trials": 104,
-  "pass@1": 0.75,
-  "pass^1": 0.75,
+  "pass@1": 0.7308,
+  "pass^1": 0.7308,
   "bad_name_rate": 0.0,
-  "misroute_rate(call)": 0.1444,
-  "no_call_rate(call)": 0.0444,
-  "overcall_rate(guard)": 0.6429,
+  "misroute_rate(call)": 0.1379,
+  "no_call_rate(call)": 0.046,
+  "overcall_rate(guard)": 0.7059,
   "per_category_pass@1": {
     "adversarial": 0.143,
     "ambiguous": 0.571,
     "base_hazard": 1.0,
     "cms": 1.0,
-    "custom_gmm": 0.571,
+    "custom_gmm": 0.286,
     "damage": 1.0,
     "discovery": 1.0,
     "exposure": 0.857,
@@ -25,8 +25,7 @@
     "scenario": 0.429,
     "uhs": 1.0
   },
-  "model": "qwen2.5-3b-ctx8k",
-  "provider": "ollama",
+  "model": "ollama_qwen2.5-3b-ctx8k_u100",
   "api_errors": 0,
-  "note": "single trial per prompt at T=0.7; merged from resumed run pieces"
+  "note": "scored against corrected gold labels (custom_gmm 0447/0448/0455 -> clarify); single trial, T=0.7"
 }

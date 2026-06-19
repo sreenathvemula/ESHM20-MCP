@@ -1509,6 +1509,20 @@ def tool_select_records(args):
     if T_star <= 0:
         T_star = 0.05    # clamp for CMS validity (Baker 2011)
 
+    # Snap the conditioning period onto the ESHM20 hazard-curve grid. An
+    # auto-derived T* from an off-grid fragility IMT (e.g. SA(0.7), SA(0.9))
+    # has no computed hazard curve, so compute_cms would raise
+    # "No hazard curve for SA(0.7)". compute_cms requires T* ∈ {0}+SA_PERIODS;
+    # snap to the nearest available SA period so the auto-derived T* always
+    # lands on a computed period (matches the guard in tool_compute_cms).
+    if T_star not in ([0.0] + list(SA_PERIODS)):
+        T_star_snapped = min(SA_PERIODS, key=lambda t: abs(t - T_star))
+        logger.info(
+            f"select_records: T*={T_star}s off-grid → snapped to "
+            f"{T_star_snapped}s (nearest ESHM20 SA period)"
+        )
+        T_star = T_star_snapped
+
     # ---- CMS at the conditioning period ----------------------------
     logger.info(
         f"select_records: site={site_name} (lat={lat:.3f}, lon={lon:.3f}, "

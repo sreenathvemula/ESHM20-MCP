@@ -276,25 +276,30 @@ def _asm_fsm_max_dist(region_cfg: dict) -> float:
 
 
 def _dist_for_path(fp: str, region_cfg: dict) -> float:
-    """Return the per-file distance filter (km) for source loading.
+    """Return the per-FILE load budget (km) for source loading.
 
-    SSM (smoothed-seismicity point) sources are capped at the Shallow Default
-    distance (200 km) to avoid loading thousands of distant point sources.
-    ASM/FSM files use max(ShallowDefault, Craton) so Craton zones are retained
-    for intraplate sites.
+    This is the LARGEST TRT cutoff among the source types a file can contain, so
+    parse_sources loads every potentially-relevant source. _load_xml_files then
+    applies a finer PER-TRT distance to each source, so far Shallow points are
+    still trimmed even when loaded under a larger budget.
+
+    SSM (smoothed-seismicity point) files also carry Craton TRT zones (the
+    Fennoscandian/Baltic shield points in the main SSM file), so — like ASM/FSM
+    — they must use max(ShallowDefault, Craton). Capping the whole SSM file at
+    Shallow Default (200 km) previously dropped those Craton points entirely.
     """
     trt_dist = get_trt_distances(region_cfg)
     lp = fp.lower()
     if "interface" in lp or "iface" in lp:
         return trt_dist.get("Subduction Interface", 250.0)
     if "deep" in lp:
-        return trt_dist.get("Non-Subduction Deep", 500.0)
+        # deep file mixes 'Non-Subduction Deep' and 'Subduction Inslab'; budget
+        # is the larger so both parse (per-TRT trim happens in _load_xml_files).
+        return max(trt_dist.get("Non-Subduction Deep", 500.0),
+                   trt_dist.get("Subduction Inslab", 300.0))
     if "volcanic" in lp or "volc" in lp:
         return trt_dist.get("Volcanic", 50.0)
-    if (("ssm" in lp and "deep" not in lp and "interface" not in lp) or
-            (lp.endswith("point.xml") and "deep" not in lp and "interface" not in lp)):
-        return trt_dist.get("Shallow Default", 200.0)
-    # ASM area / FSM fault files — must include Craton zones
+    # ASM area / FSM fault / SSM point files — all may carry Craton zones.
     return _asm_fsm_max_dist(region_cfg)
 
 
@@ -393,8 +398,20 @@ def _load_xml_files(paths: list,
         n_parsed = len(srcs)
 
         if site_lat is not None and site_lon is not None:
-            srcs = [s for s in srcs
-                    if _src_min_dist(site_lat, site_lon, s) <= max_dist_km]
+            # Per-TRT distance screening: keep each source only if its minimum
+            # distance is within its OWN TRT's ESHM20 cutoff (Shallow 200,
+            # Craton 400, Deep 500, Inslab 300, Volcanic 50 km, …), capped at
+            # the file's load budget. This retains far Craton points while
+            # trimming far Shallow points that share the same file, and handles
+            # the mixed-TRT (Deep+Inslab) deep file correctly.
+            _trt_dist = get_trt_distances(region_cfg or {})
+            srcs = [
+                s for s in srcs
+                if _src_min_dist(site_lat, site_lon, s) <= min(
+                    max_dist_km,
+                    _trt_dist.get(getattr(s, "tectonic_region_type", ""), max_dist_km),
+                )
+            ]
 
         if log_loads and srcs:
             type_counts: dict = {}
@@ -667,9 +684,23 @@ def _build_branches(selected_top: list,
 
 
 def _fallback_per_type(region_cfg, site_lat, site_lon, area_disc) -> list:
-    """Load one representative file per source type (last-resort fallback)."""
+    """Load one representative file per source type (last-resort fallback).
+
+    Branch weights mirror the official ESHM20 LT family marginals (NOT 1.0
+    each): the ASM area family sums to 0.5 and the FSM fault family to 0.5, so a
+    single representative file in each stands in for its family at 0.5; the
+    SSM smoothed-seismicity point family marginal is 0.5; the shared interface,
+    deep and volcanic types each have marginal 1.0. merge_source_branches scales
+    occurrence rates by these weights, so assigning 1.0 to ASM/FSM/SSM (the
+    previous behaviour) doubled background/fault seismicity and broke the
+    50/50 ASM/FSM partition.
+    """
     region = region_cfg["REGION"]
     branches: list = []
+    W_ASM_FAMILY = 0.5
+    W_FSM_FAMILY = 0.5
+    W_SSM_FAMILY = 0.5
+    W_SHARED     = 1.0   # interface / deep / volcanic marginals
     asm_max = _asm_fsm_max_dist(region_cfg)
     trt_dist = get_trt_distances(region_cfg)
 
@@ -686,7 +717,7 @@ def _fallback_per_type(region_cfg, site_lat, site_lon, area_disc) -> list:
             max_dist_km=asm_max, area_disc=area_disc,
             region_cfg=region_cfg,
         ):
-            branches.append((f"asm_{label}", srcs, 1.0))
+            branches.append((f"asm_{label}", srcs, W_ASM_FAMILY))
 
     fsm_paths = _xml_files_in(region_cfg["FSM_DIR"])
     if fsm_paths:
@@ -699,17 +730,18 @@ def _fallback_per_type(region_cfg, site_lat, site_lon, area_disc) -> list:
             max_dist_km=asm_max, area_disc=area_disc,
             region_cfg=region_cfg,
         ):
-            branches.append((f"fsm_{label}", srcs, 1.0))
+            branches.append((f"fsm_{label}", srcs, W_FSM_FAMILY))
 
     ssm_paths = _xml_files_in(region_cfg["SSM_DIR"])
     if ssm_paths:
-        ssm_dist = trt_dist.get("Shallow Default", 200.0) * 0.5
+        # Load SSM points out to the full ASM/FSM budget (Craton zones may be
+        # present); per-TRT screening in _load_xml_files trims far Shallow pts.
         for label, srcs in _load_xml_files(
             [ssm_paths[0]], site_lat, site_lon,
-            max_dist_km=ssm_dist, area_disc=area_disc,
+            max_dist_km=asm_max, area_disc=area_disc,
             region_cfg=region_cfg,
         ):
-            branches.append((f"ssm_{label}", srcs, 1.0))
+            branches.append((f"ssm_{label}", srcs, W_SSM_FAMILY))
 
     for src_dir, prefix, dist in [
         (region_cfg.get("DEEP_DIR"),  "deep",  trt_dist.get("Non-Subduction Deep", 500.0)),
@@ -722,7 +754,7 @@ def _fallback_per_type(region_cfg, site_lat, site_lon, area_disc) -> list:
                 max_dist_km=dist, area_disc=area_disc,
                 region_cfg=region_cfg,
             ):
-                branches.append((f"{prefix}_{label}", srcs, 1.0))
+                branches.append((f"{prefix}_{label}", srcs, W_SHARED))
 
     if not branches:
         raise RuntimeError(

@@ -102,7 +102,7 @@ def _resolve_vs30(lat: float, lon: float) -> tuple:
     return vs30, site_class
 
 # ---------------------------------------------------------------------------
-# Spectrum helper  (mirrors tools.py  tool_compute_spectrum)
+# Spectrum helper  (mirrors the spectrum-at-Tr extraction now exposed via compute_uhs)
 # ---------------------------------------------------------------------------
 def _spectrum_from_hcurves(hcurves: dict, rp: float, include_pgv: bool = False) -> dict:
     """Extract SA(T)/SD(T) dict at return period rp from hcurves."""
@@ -226,17 +226,24 @@ def assess_city(city: str, country: str, lat: float, lon: float,
             lat, lon, vs30=vs30, T_star=t_star,
             return_period=475, hcurves=hc_surf
         )
+        # NB: keys must match compute_cms()'s return dict exactly. The previous
+        # names (targetSag/CMSSag/…) had their underscores stripped, so every
+        # .get() returned None and the f-string below raised
+        # "unsupported format string passed to NoneType.__format__",
+        # which was caught as "cms: …" and blanked the CMS columns of Table S3.
         result["cms_475yr"] = {
             "conditioning_period_s": t_star,
-            "target_Sa_g": cms_result.get("targetSag"),
-            "CMS_Sa_g": cms_result.get("CMSSag"),
-            "CMS_sigma": cms_result.get("CMSconditionalsigma"),
-            "CMS_epsilon": cms_result.get("CMSconditionalepsilon"),
+            "target_Sa_g": cms_result.get("target_Sa_g"),
+            "CMS_Sa_g": cms_result.get("CMS_Sa_g"),
+            "CMS_sigma": cms_result.get("CMS_conditional_sigma"),
+            "CMS_epsilon": cms_result.get("CMS_conditional_epsilon"),
             "disaggregation": cms_result.get("disaggregation"),
-            "UHS_Sa_g": cms_result.get("UHSSag"),
+            "UHS_Sa_g": cms_result.get("UHS_Sa_g"),
         }
         disagg = cms_result.get("disaggregation", {})
-        _log(f"  CMS T*={t_star}s -> Sa={cms_result.get('targetSag'):.4f}g  "
+        _tsa = cms_result.get("target_Sa_g")
+        _tsa_s = f"{_tsa:.4f}" if _tsa is not None else "n/a"
+        _log(f"  CMS T*={t_star}s -> Sa={_tsa_s}g  "
              f"M={disagg.get('mode_M')}  R={disagg.get('mode_R_km')}km  "
              f"eps={disagg.get('mode_epsilon')}")
     except Exception as e:

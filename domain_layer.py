@@ -281,12 +281,15 @@ def _resolve_site_and_vs30(
     """
     Shared helper: resolve site coordinates and Vs30 for any workflow.
 
-    Vs30 policy:
+    Vs30 policy (precedence):
         1. If args["site_vs30"] is provided (numeric, > 0), USE IT.
-           This is the user's explicit override — needed for engineering
-           studies that require a specific site class (e.g. EC8 B/rock).
-        2. Otherwise, resolve Vs30 from USGS Vs30 mosaic at (lat, lon).
-        3. If USGS is unavailable, fall back to city DB; else error.
+           This is the user's explicit override.
+        2. Else if args["site_class"] (EC8 A-E) is provided, use that class's
+           representative Vs30 (_vs30_from_site_class) and report the REQUESTED
+           class (not one re-derived from Vs30 — matters for class E, whose
+           proxy Vs30 would otherwise re-classify as C).
+        3. Otherwise, resolve Vs30 from USGS Vs30 mosaic at (lat, lon).
+        4. If USGS is unavailable, fall back to city DB; else error.
 
     Returns:
         (lat, lon, site_name, loc_src, vs30, site_class, error_or_None)
@@ -324,8 +327,11 @@ def _resolve_site_and_vs30(
         return lat, lon, site_name, loc_src, None, None, \
             eshm20_envelope_error(lat, lon, site_name)
 
-    # Vs30 — user override wins over USGS.
-    user_vs30 = args.get("site_vs30")
+    # Vs30 precedence: explicit site_vs30 > EC8 site_class > USGS lookup.
+    user_vs30  = args.get("site_vs30")
+    user_class_raw = args.get("site_class")
+    user_class = (str(user_class_raw).strip().upper() if user_class_raw else "")
+    forced_class = None
     if user_vs30 is not None and str(user_vs30).strip() != "":
         try:
             vs30_user = float(user_vs30)
@@ -338,6 +344,13 @@ def _resolve_site_and_vs30(
                 f"site_vs30 must be > 0; got {vs30_user}."
             )
         vs30, vs30_src = vs30_user, f"user-specified site_vs30={vs30_user:.0f} m/s"
+    elif user_class:
+        try:
+            vs30 = _vs30_from_site_class(user_class)
+        except ValueError as e:
+            return lat, lon, site_name, loc_src, None, None, str(e)
+        vs30_src     = f"EC8 site class {user_class} representative Vs30"
+        forced_class = user_class
     else:
         vs30, vs30_src = _lookup_vs30(lat, lon)
         if vs30 is None:
@@ -356,7 +369,9 @@ def _resolve_site_and_vs30(
                     f"USGS unavailable ({vs30_src}) and no city-DB entry within 0.5°."
                 )
     
-    site_class = _site_class_from_vs30(vs30)
+    # Preserve the user's REQUESTED EC8 class when site_class was supplied
+    # (class E's proxy Vs30 would otherwise re-derive as C).
+    site_class = forced_class if forced_class else _site_class_from_vs30(vs30)
     loc_src    = f"{loc_src}; Vs30={vs30:.0f} m/s from {vs30_src}"
     logger.info(
         f"Auto Vs30={vs30:.1f} m/s for {site_name} ({lat:.4f},{lon:.4f}) "
@@ -959,8 +974,20 @@ class RetrofitWorkflow:
         reduction     = aal_base - aal_retro
         reduction_pct = round(100 * reduction / aal_base, 1) if aal_base > 0 else 0.0
 
-        annual_benefit = None
-        if repl_cost is not None:
+        # Retrofit "benefit" is loss-type specific. For structural loss the
+        # AAL reduction is an economic loss-RATIO, so multiplying by the EUR
+        # replacement cost is meaningful. For occupants the AAL is a FATALITY
+        # FRACTION — multiplying it by a EUR cost is nonsense — so report the
+        # reduction in expected annual fatalities instead.
+        loss_type = baseline["annual_average_loss"].get("loss_type", "structural")
+        annual_benefit     = None   # EUR/yr, structural only
+        annual_lives_saved = None   # persons/yr, occupants only
+        if loss_type == "occupants":
+            base_p  = baseline["annual_average_loss"].get("AAL_persons")
+            retro_p = retrofitted["annual_average_loss"].get("AAL_persons")
+            if base_p is not None and retro_p is not None:
+                annual_lives_saved = round(base_p - retro_p, 6)
+        elif repl_cost is not None:
             annual_benefit = round(reduction * float(repl_cost), 2)
 
         return {
@@ -981,15 +1008,22 @@ class RetrofitWorkflow:
             "AAL_retrofitted_ratio"   : aal_retro,
             "AAL_reduction_ratio"     : round(reduction, 6),
             "AAL_reduction_pct"       : reduction_pct,
+            "loss_type"               : loss_type,
             "annual_benefit_currency" : annual_benefit,
+            "annual_lives_saved"      : annual_lives_saved,
 
             "interpretation": (
                 f"Retrofit from '{baseline_type}' to '{retrofit_type}' "
-                f"reduces expected annual loss by {reduction_pct}%."
+                f"reduces expected annual {'fatalities' if loss_type == 'occupants' else 'loss'} "
+                f"by {reduction_pct}%."
                 + (
                     f" Annual monetary benefit: {annual_benefit:.2f} "
                     f"(= {reduction:.4%} × replacement cost)."
                     if annual_benefit is not None else ""
+                )
+                + (
+                    f" Expected annual fatalities avoided: {annual_lives_saved:.4f} persons/yr."
+                    if annual_lives_saved is not None else ""
                 )
             ),
 

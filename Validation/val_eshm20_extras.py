@@ -58,16 +58,18 @@ def _log(msg: str):
 # ------------------------------------------------------------------
 CITIES = [
     # (city, country, lat, lon, building_type, t_star)
+    # Aligned EXACTLY with val_eshm20.py (Table S3) so the record-selection
+    # conditioning period matches the hazard/risk Sa(T*) reported there.
     ("Vienna",      "Austria",  48.21,  16.37,  "RC_mid_rise",       1.0),
     ("Istanbul",    "Turkey",   41.01,  28.97,  "masonry_unreinf",   0.3),
     ("Athens",      "Greece",   37.98,  23.73,  "masonry_unreinf",   0.3),
     ("Bucharest",   "Romania",  44.43,  26.10,  "RC_high_rise",      1.0),
-    ("Lisbon",      "Portugal", 38.72, -9.14,   "RC_mid_rise",       1.0),
+    ("Tirana",      "Albania",  41.33,  19.83,  "masonry_unreinf",   0.3),
     ("Naples",      "Italy",    40.85,  14.27,  "masonry_unreinf",   0.3),
-    ("Reykjavik",   "Iceland",  64.13, -21.94,  "RC_low_rise",       0.3),
-    ("Oslo",        "Norway",   59.91,  10.75,  "RC_low_rise",       0.3),
-    ("Tirana",      "Albania",  41.33,  19.82,  "masonry_unreinf",   0.3),
-    ("Sofia",       "Bulgaria", 42.70,  23.32,  "RC_mid_rise",       1.0),
+    ("Berlin",      "Germany",  52.52,  13.40,  "RC_mid_rise",       1.0),
+    ("Oslo",        "Norway",   59.91,  10.75,  "wood_light",        0.3),
+    ("Madrid",      "Spain",    40.42,  -3.70,  "RC_mid_rise",       1.0),
+    ("Reykjavik",   "Iceland",  64.13, -21.89,  "RC_mid_rise",       1.0),
 ]
 
 RETURN_PERIOD = 475
@@ -83,6 +85,10 @@ def run_block_b(city, country, lat, lon, building_type, t_star) -> dict:
         "latitude"         : lat,
         "longitude"        : lon,
         "building_type"    : building_type,
+        "T_star"           : t_star,    # explicit → matches Table S3 (overrides
+                                        # the building-derived fragility IMT, e.g.
+                                        # Bucharest RC-high T*=1.0 not SA(0.6),
+                                        # Oslo wood T*=0.3 not PGA)
         "return_period"    : RETURN_PERIOD,
         "n_records"        : 7,
         "seed"             : 0,

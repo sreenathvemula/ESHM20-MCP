@@ -42,7 +42,7 @@ from config import (PGA_LEVELS, PGV_LEVELS, SA_PERIODS,
 from geocoder import get_city_latlon, get_country_from_latlon
 from gitlab_cache import download_all
 from hazard_kernel import kernel
-from domain_layer import domain, _resolve_site_and_vs30
+from domain_layer import domain, _resolve_site_and_vs30, _EC8_VS30
 from psha_engine import (compute_cms, derive_sd_curves, hazard_to_level)
 from source_loader import clear_cache
 from vulnerability import (
@@ -185,8 +185,10 @@ def _source_model_summary(n_used: int, n_total: int) -> dict:
     ratio = f"{n_total}/{n_used}" if n_used > 0 else "0/0"
     lt_desc = (
         "fast_approx_mean — top-3 ASM + top-2 FSM LT branches (rescaled to "
-        "sum 0.5 each), shared files at aggregated LT weight, area_disc=20km, "
-        "central GMPE per TRT."
+        "sum 0.5 each), shared files at aggregated LT weight, area_disc=20km. "
+        "GMPE axis: central branch per TRT only (~35% of the GMPE-LT weight) — "
+        "this is the central-GMPE hazard, NOT the full GMPE-logic-tree mean; "
+        "pass gmpe_mode='3' for a 3-branch Gauss-Hermite GMPE mean."
     )
     return {
         "unique_sources_used"               : n_used,
@@ -661,7 +663,7 @@ def tool_get_fragility(args):
         fr_result = compute_fragility_curve(taxonomy, n_points=n_points)
     except Exception as e:
         return {"success": False, "error": f"Fragility computation failed: {e}"}
-    from vulnerability import fragility_source, is_generic_fragility
+    from vulnerability import fragility_source, is_generic_fragility, is_fallback_fragility
     frag_src = fragility_source(taxonomy)
     out = {
         "success"            : True,
@@ -685,6 +687,16 @@ def tool_get_fragility(args):
             f"(resolved taxonomy '{taxonomy}'). These curves are a GENERIC "
             f"URM-like fallback (PGA, β=0.55), not ESRM20 — supply a "
             f"recognised building type or GEM taxonomy for a calibrated result.")
+    elif is_fallback_fragility(taxonomy):
+        # Hardcoded common-class placeholder — only reached when the live ESRM20
+        # xlsx/NRML/capacity sources cannot be loaded. Flag it so degraded runs
+        # are visible instead of passing as authoritative ESRM20 values.
+        out["warning"] = (
+            f"Fragility for '{building}' (taxonomy '{taxonomy}') came from the "
+            f"hardcoded common-class PLACEHOLDER table, not the live ESRM20 dataset "
+            f"(source='{frag_src}'). The live xlsx/NRML/capacity sources could not be "
+            f"loaded (check network/cache); these placeholder values can disagree with "
+            f"the live ESRM20 fragility.")
 
     # --- Plot: 4-line fragility curves ---
     try:
@@ -2047,7 +2059,11 @@ _TOOL_CATALOGUE = {
     },
 }
 
-_VS30_TABLE = {"A": 800, "B": 560, "C": 270, "D": 150, "E": 100}
+# Single source of truth: domain_layer._EC8_VS30 (also matches the README table
+# and the value actually used by the compute path). Previously this table held
+# divergent values (B=560, D=150, E=100), so `help` guidance contradicted the
+# numbers used in computation.
+_VS30_TABLE = {k: int(v) for k, v in _EC8_VS30.items()}
 
 
 def tool_help(args):
@@ -2072,12 +2088,12 @@ def tool_help(args):
             "topic"          : "site characterisation",
             "site_class_table": _VS30_TABLE,
             "guidance"       : (
-                "EC8 site class → typical Vs30:\n"
-                "  A (rock): Vs30 ≥ 800 m/s\n"
-                "  B (stiff soil): 360–800 m/s (~560)\n"
+                "EC8 site class → representative Vs30 (used by the compute path):\n"
+                "  A (rock): Vs30 ≥ 800 m/s (~800)\n"
+                "  B (stiff soil): 360–800 m/s (~580)\n"
                 "  C (medium soil): 180–360 m/s (~270)\n"
-                "  D (soft soil): < 180 m/s (~150)\n"
-                "  E (shallow soft): thin soft over rock (~100)"
+                "  D (soft soil): < 180 m/s (~140)\n"
+                "  E (shallow soft): thin soft over rock (~200 proxy)"
             ),
         }
 

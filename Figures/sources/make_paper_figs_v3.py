@@ -40,7 +40,8 @@ import matplotlib.patheffects as pe
 import numpy as np
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import LogNorm
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+from matplotlib.patches import (Arc, Circle, Ellipse, FancyArrowPatch,
+                                 FancyBboxPatch, Polygon, Rectangle)
 
 HERE = Path(__file__).resolve().parent
 FIG_DIR = HERE.parent
@@ -122,6 +123,220 @@ def arrow(ax, p1, p2, color, lw=1.6, ms=13, style="arc3,rad=0.0", ls="-"):
 
 
 # =====================================================================
+# Vector icon library
+# ---------------------------------------------------------------------
+# Clean line-art glyphs in rounded "squircle" badges, one per layer /
+# tool group, so each function is identifiable at a glance. Each icon is
+# drawn into its own equal-aspect inset axes; the glyph therefore stays
+# perfectly square regardless of the parent axes' aspect ratio, and the
+# badge size is specified in inches for consistent scaling across figures.
+# All shapes are matplotlib primitives → crisp vector PDF at any DPI.
+# =====================================================================
+def _badge(iax, fc, ec, lw=2.0):
+    iax.add_patch(FancyBboxPatch(
+        (-0.86, -0.99), 1.84, 1.84,
+        boxstyle="round,pad=0,rounding_size=0.46",
+        linewidth=0, facecolor="#0000001A", zorder=0))          # soft shadow
+    iax.add_patch(FancyBboxPatch(
+        (-0.92, -0.92), 1.84, 1.84,
+        boxstyle="round,pad=0,rounding_size=0.46",
+        linewidth=lw, edgecolor=ec, facecolor=fc, zorder=1))
+
+
+def _stroke(iax, xs, ys, ec, lw=2.0, z=5, **kw):
+    iax.plot(xs, ys, color=ec, lw=lw, solid_capstyle="round",
+             solid_joinstyle="round", zorder=z, **kw)
+
+
+def _gear(iax, cx, cy, r, ec, fc="white", n=8, lw=1.6):
+    ang = np.linspace(0, 2 * np.pi, 2 * n, endpoint=False)
+    pts = [(cx + (r * 1.30 if i % 2 == 0 else r) * np.cos(a),
+            cy + (r * 1.30 if i % 2 == 0 else r) * np.sin(a))
+           for i, a in enumerate(ang)]
+    iax.add_patch(Polygon(pts, closed=True, edgecolor=ec, facecolor=fc,
+                          linewidth=lw, joinstyle="round", zorder=5))
+    iax.add_patch(Circle((cx, cy), r * 0.46, edgecolor=ec, facecolor="white",
+                         linewidth=lw, zorder=6))
+    iax.add_patch(Circle((cx, cy), r * 0.17, facecolor=ec, edgecolor="none",
+                         zorder=7))
+
+
+# ---- Figure 1 layer glyphs ------------------------------------------
+def _icon_agent(iax, fc, ec):          # L0 — the AI assistant / agent
+    iax.add_patch(FancyBboxPatch((-0.46, -0.40), 0.92, 0.78,
+                  boxstyle="round,pad=0,rounding_size=0.16",
+                  linewidth=2.2, edgecolor=ec, facecolor="white", zorder=4))
+    _stroke(iax, [0, 0], [0.38, 0.60], ec, 2.0)                 # antenna
+    iax.add_patch(Circle((0, 0.66), 0.085, color=ec, zorder=6))
+    iax.add_patch(Circle((-0.18, 0.06), 0.105, color=ec, zorder=6))  # eyes
+    iax.add_patch(Circle((0.18, 0.06), 0.105, color=ec, zorder=6))
+    _stroke(iax, [-0.16, 0.16], [-0.21, -0.21], ec, 2.2)        # mouth
+    _stroke(iax, [-0.46, -0.57], [0.02, 0.02], ec, 2.0)         # ears
+    _stroke(iax, [0.46, 0.57], [0.02, 0.02], ec, 2.0)
+
+
+def _icon_shield(iax, fc, ec):         # L1 — request checking / validation
+    v = [(-0.42, 0.52), (0.42, 0.52), (0.42, -0.04),
+         (0, -0.58), (-0.42, -0.04)]
+    iax.add_patch(Polygon(v, closed=True, edgecolor=ec, facecolor="white",
+                          linewidth=2.2, joinstyle="round", zorder=4))
+    _stroke(iax, [-0.20, -0.02, 0.27], [0.05, -0.18, 0.27], ec, 2.8, z=6)
+
+
+def _icon_translate(iax, fc, ec):      # L2 — words → model inputs
+    iax.add_patch(FancyBboxPatch((-0.62, 0.04), 0.44, 0.48,
+                  boxstyle="round,pad=0,rounding_size=0.10",
+                  linewidth=2.0, edgecolor=ec, facecolor="white", zorder=4))
+    _stroke(iax, [-0.52, -0.28], [0.38, 0.38], ec, 1.8)
+    _stroke(iax, [-0.52, -0.34], [0.22, 0.22], ec, 1.8)
+    _gear(iax, 0.34, 0.28, 0.22, ec, fc, n=7, lw=1.5)
+    iax.add_patch(FancyArrowPatch((-0.44, -0.40), (0.42, -0.40),
+                  arrowstyle="<|-|>", mutation_scale=9, color=ec, lw=1.9,
+                  shrinkA=0, shrinkB=0, zorder=6))
+
+
+def _icon_kernel(iax, fc, ec):         # L3 — hazard kernel (chip + wave)
+    iax.add_patch(FancyBboxPatch((-0.42, -0.42), 0.84, 0.84,
+                  boxstyle="round,pad=0,rounding_size=0.10",
+                  linewidth=2.2, edgecolor=ec, facecolor="white", zorder=4))
+    for t in (-0.22, 0.0, 0.22):
+        _stroke(iax, [t, t], [0.42, 0.56], ec, 1.7)
+        _stroke(iax, [t, t], [-0.42, -0.56], ec, 1.7)
+        _stroke(iax, [0.42, 0.56], [t, t], ec, 1.7)
+        _stroke(iax, [-0.42, -0.56], [t, t], ec, 1.7)
+    _stroke(iax, [-0.30, -0.16, -0.06, 0.02, 0.10, 0.20, 0.30],
+            [0.0, 0.05, 0.27, -0.30, 0.17, 0.0, 0.0], ec, 2.3, z=6)
+
+
+def _icon_memory(iax, fc, ec):         # L4 — three-level cache (DB stack)
+    rx, ry, top, bot = 0.42, 0.15, 0.44, -0.46
+    _stroke(iax, [-rx, -rx], [bot, top], ec, 2.0)
+    _stroke(iax, [rx, rx], [bot, top], ec, 2.0)
+    for yy in (bot, top - 0.60, top - 0.30):
+        iax.add_patch(Arc((0, yy), 2 * rx, 2 * ry, theta1=180, theta2=360,
+                          edgecolor=ec, linewidth=2.0, zorder=6))
+    iax.add_patch(Ellipse((0, top), 2 * rx, 2 * ry, facecolor=fc,
+                          edgecolor=ec, linewidth=2.0, zorder=6))
+
+
+def _icon_compute(iax, fc, ec):        # L5 — validated computation
+    _gear(iax, -0.10, -0.04, 0.40, ec, fc, n=9, lw=1.8)
+    _gear(iax, 0.34, -0.42, 0.20, ec, "white", n=7, lw=1.5)
+    iax.add_patch(Circle((0.42, 0.42), 0.27, facecolor=ec,
+                         edgecolor="white", linewidth=1.6, zorder=8))
+    _stroke(iax, [0.29, 0.39, 0.56], [0.42, 0.31, 0.56], "white", 2.6, z=9)
+
+
+# ---- Figure 3 tool-group glyphs -------------------------------------
+def _icon_compass(iax, fc, ec):        # Setup & discovery
+    iax.add_patch(Circle((0, 0), 0.56, facecolor="white", edgecolor=ec,
+                         linewidth=2.2, zorder=4))
+    iax.add_patch(Polygon([(0, 0), (0.16, -0.04), (0.40, 0.40), (-0.04, 0.16)],
+                          closed=True, facecolor=ec, edgecolor=ec,
+                          joinstyle="round", zorder=6))
+    iax.add_patch(Polygon([(0, 0), (-0.16, 0.04), (-0.40, -0.40),
+                           (0.04, -0.16)], closed=True, facecolor=fc,
+                          edgecolor=ec, linewidth=1.4, joinstyle="round",
+                          zorder=6))
+    iax.add_patch(Circle((0, 0), 0.07, color=ec, zorder=7))
+    _stroke(iax, [0, 0], [0.56, 0.70], ec, 2.0)
+
+
+def _icon_wave(iax, fc, ec):           # Hazard
+    _stroke(iax, [-0.62, 0.62], [0.0, 0.0], ec, 1.1, z=3, alpha=0.35)
+    _stroke(iax, [-0.60, -0.40, -0.24, -0.12, -0.02, 0.10, 0.24, 0.40, 0.60],
+            [0.0, 0.07, -0.10, 0.18, 0.54, -0.46, 0.22, -0.08, 0.0], ec, 2.6)
+
+
+def _icon_building(iax, fc, ec):       # Risk & exposure
+    iax.add_patch(FancyBboxPatch((-0.46, -0.58), 0.92, 1.10,
+                  boxstyle="round,pad=0,rounding_size=0.05",
+                  linewidth=2.2, edgecolor=ec, facecolor="white", zorder=4))
+    for wx in (-0.34, -0.10):
+        for wy in (0.22, -0.04, -0.30):
+            iax.add_patch(Rectangle((wx, wy), 0.15, 0.15, facecolor=fc,
+                          edgecolor=ec, linewidth=1.0, zorder=5))
+    _stroke(iax, [0.30, 0.14, 0.34, 0.16, 0.30],
+            [0.52, 0.22, -0.04, -0.30, -0.58], ec, 2.6, z=6)
+
+
+def _icon_flow(iax, fc, ec):           # Engineering workflows
+    nodes = [(-0.42, 0.34), (0.0, -0.18), (0.42, 0.34)]
+    for a, b in ((0, 1), (1, 2)):
+        iax.add_patch(FancyArrowPatch(nodes[a], nodes[b], arrowstyle="-|>",
+                      mutation_scale=10, color=ec, lw=1.9, shrinkA=9,
+                      shrinkB=9, zorder=5))
+    for (nx, ny), nf in zip(nodes, ("white", ec, "white")):
+        iax.add_patch(Circle((nx, ny), 0.16, facecolor=nf, edgecolor=ec,
+                             linewidth=2.0, zorder=6))
+
+
+def _icon_report(iax, fc, ec):         # Output & reports
+    iax.add_patch(FancyBboxPatch((-0.40, -0.56), 0.80, 1.10,
+                  boxstyle="round,pad=0,rounding_size=0.05",
+                  linewidth=2.2, edgecolor=ec, facecolor="white", zorder=4))
+    for yy in (0.34, 0.18, 0.02):
+        _stroke(iax, [-0.26, 0.26], [yy, yy], ec, 1.8)
+    for bx, bh in zip((-0.24, -0.04, 0.16), (0.16, 0.30, 0.22)):
+        iax.add_patch(Rectangle((bx, -0.42), 0.12, bh, facecolor=fc,
+                      edgecolor=ec, linewidth=1.2, zorder=5))
+
+
+def _icon_building_mid(iax, fc, ec):   # tall mid-rise block (Fig 8a)
+    iax.add_patch(FancyBboxPatch((-0.30, -0.66), 0.60, 1.30,
+                  boxstyle="round,pad=0,rounding_size=0.05",
+                  linewidth=2.2, edgecolor=ec, facecolor="white", zorder=4))
+    for wy in (0.40, 0.16, -0.08, -0.32):
+        for wx in (-0.18, 0.04):
+            iax.add_patch(Rectangle((wx, wy), 0.14, 0.15, facecolor=fc,
+                          edgecolor=ec, linewidth=0.9, zorder=5))
+    iax.add_patch(Rectangle((-0.09, -0.66), 0.18, 0.20, facecolor=fc,
+                  edgecolor=ec, linewidth=0.9, zorder=5))
+
+
+def _icon_building_low(iax, fc, ec):   # short, wide low-rise block (Fig 8b)
+    iax.add_patch(FancyBboxPatch((-0.60, -0.40), 1.20, 0.80,
+                  boxstyle="round,pad=0,rounding_size=0.06",
+                  linewidth=2.2, edgecolor=ec, facecolor="white", zorder=4))
+    for wx in (-0.46, -0.22, 0.10, 0.34):
+        iax.add_patch(Rectangle((wx, 0.06), 0.14, 0.16, facecolor=fc,
+                      edgecolor=ec, linewidth=0.9, zorder=5))
+    iax.add_patch(Rectangle((-0.08, -0.40), 0.18, 0.30, facecolor=fc,
+                  edgecolor=ec, linewidth=0.9, zorder=5))
+
+
+_ICONS = {
+    "agent": _icon_agent, "shield": _icon_shield, "translate": _icon_translate,
+    "kernel": _icon_kernel, "memory": _icon_memory, "compute": _icon_compute,
+    "compass": _icon_compass, "wave": _icon_wave, "building": _icon_building,
+    "building_mid": _icon_building_mid, "building_low": _icon_building_low,
+    "flow": _icon_flow, "report": _icon_report,
+}
+
+
+def draw_icon(name, ax, x_data, y_data, diam_in, accent, ec, badge_fc="white"):
+    """Place icon `name` centred at data-coords (x_data, y_data) on `ax`.
+
+    The badge diameter is fixed in inches so every icon renders at the
+    same physical size; the glyph is drawn in an equal-aspect inset so it
+    never distorts with the parent axes' aspect ratio.
+    """
+    fig = ax.figure
+    xa, ya = ax.transAxes.inverted().transform(
+        ax.transData.transform((x_data, y_data)))
+    w_in, h_in = fig.get_size_inches()
+    pos = ax.get_position()
+    w = diam_in / (w_in * pos.width)
+    h = diam_in / (h_in * pos.height)
+    iax = ax.inset_axes([xa - w / 2, ya - h / 2, w, h])
+    iax.set_xlim(-1, 1); iax.set_ylim(-1, 1)
+    iax.set_aspect("equal"); iax.axis("off"); iax.patch.set_alpha(0)
+    _badge(iax, badge_fc, ec)
+    _ICONS[name](iax, accent, ec)
+    return iax
+
+
+# =====================================================================
 # Figure 1 — layered architecture in plain language
 # =====================================================================
 def fig1_architecture():
@@ -130,47 +345,58 @@ def fig1_architecture():
 
     LAYERS = [
         ("User + the AI assistant (the agent)",
-         "The user asks in plain language; the agent plans which tools to call and explains\n"
-         "the results — it never invents a number itself.",
-         C["agent"], C["agent_e"], True),
+         "The user asks in plain language; the agent plans which\n"
+         "tools to call and explains the results — it never\n"
+         "invents a number itself.",
+         C["agent"], C["agent_e"], True, "agent"),
         ("1 · Request checking",
-         "Publishes the 24 tools and rejects malformed or out-of-range requests\n"
-         "(wrong city name, impossible soil velocity) before anything is computed.",
-         C["l1"], C["l1e"], False),
+         "Publishes the 24 tools and rejects malformed or\n"
+         "out-of-range requests (wrong city name, impossible\n"
+         "soil velocity) before anything is computed.",
+         C["l1"], C["l1e"], False, "shield"),
         ("2 · Engineering translation",
-         "Turns practitioner words into model inputs: “Istanbul” → coordinates,\n"
-         "“site class C” → soil velocity, “masonry house” → building class. Adds plots + report.",
-         C["l2"], C["l2e"], False),
+         "Turns practitioner words into model inputs: “Istanbul”\n"
+         "→ coordinates, “site class C” → soil velocity, “masonry\n"
+         "house” → building class. Adds plots + report.",
+         C["l2"], C["l2e"], False, "translate"),
         ("3 · Hazard kernel",
-         "One entry point for every hazard quantity (curve, spectrum, scenario),\n"
-         "independent of which engine computes it underneath.",
-         C["l3"], C["l3e"], False),
+         "One entry point for every hazard quantity (curve,\n"
+         "spectrum, scenario), independent of which engine\n"
+         "computes it underneath.",
+         C["l3"], C["l3e"], False, "kernel"),
         ("4 · Memory (three-level cache)",
-         "Same site asked again? Answer returns in under a second — within the session,\n"
-         "from disk across sessions, or interpolated from nearby computed sites.",
-         C["l4"], C["l4e"], False),
+         "Same site asked again? Answer returns in under a\n"
+         "second — within the session, from disk across\n"
+         "sessions, or interpolated from nearby computed sites.",
+         C["l4"], C["l4e"], False, "memory"),
         ("5 · Validated computation",
-         "OpenQuake and the published ESHM20 / ESRM20 model files compute every\n"
-         "hazard value, damage probability, and loss. The only layer that touches raw data.",
-         C["l5"], C["l5e"], False),
+         "OpenQuake and the published ESHM20 / ESRM20 model\n"
+         "files compute every hazard value, damage probability,\n"
+         "and loss. The only layer that touches raw data.",
+         C["l5"], C["l5e"], False, "compute"),
     ]
 
     x0, w = 0.10, 0.80
-    y, h, gap = 0.855, 0.118, 0.0245
+    y, h, gap = 0.768, 0.132, 0.014
+    icon_cx = x0 + w - 0.052
     centers = []
-    for title, desc, fc, ec, bold in LAYERS:
+    for title, desc, fc, ec, bold, icon in LAYERS:
         rbox(ax, x0, y, w, h, fc, ec, lw=1.8)
-        ax.text(x0 + 0.022, y + h - 0.028, title, fontsize=11, weight="bold",
+        ax.text(x0 + 0.024, y + h - 0.028, title, fontsize=11, weight="bold",
                 color=ec, va="center")
-        ax.text(x0 + 0.022, y + h * 0.40, desc, fontsize=9, color=C["text"],
-                va="center", linespacing=1.45)
+        ax.text(x0 + 0.024, y + h - 0.052, desc, fontsize=8.4, color=C["text"],
+                va="top", linespacing=1.34)
+        # faint divider fencing the text column off from the icon
+        ax.plot([icon_cx - 0.066, icon_cx - 0.066], [y + 0.020, y + h - 0.020],
+                color=ec, lw=0.8, alpha=0.28, zorder=4)
+        draw_icon(icon, ax, icon_cx, y + h * 0.5, 0.62, fc, ec)
         centers.append(y)
         y -= h + gap
 
     # inter-layer arrows
     for i in range(len(LAYERS) - 1):
         ytop = centers[i]
-        ybot = centers[i + 1] + 0.118
+        ybot = centers[i + 1] + h
         arrow(ax, (0.48, ytop), (0.48, ybot + 0.004), "#9A968E", lw=1.3, ms=10)
         arrow(ax, (0.52, ybot + 0.004), (0.52, ytop), "#9A968E", lw=1.3, ms=10)
 
@@ -298,7 +524,7 @@ def fig2_user_journeys():
 def fig3_tool_catalogue():
     # (name, plain-language description, is_new)
     GROUPS = [
-        ("Setup & discovery", C["l1"], C["l1e"], [
+        ("Setup & discovery", "compass", C["l1"], C["l1e"], [
             ("get_eshm20_data", "download the ESHM20 model files once", False),
             ("get_city_location", "city name → coordinates", False),
             ("get_building_types", "list the ESRM20 building classes", False),
@@ -306,25 +532,25 @@ def fig3_tool_catalogue():
             ("help", "what can I ask, and how?", False),
             ("cache_stats / session_store_clear", "inspect or reset the memory", False),
         ]),
-        ("Hazard", C["l5"], C["l5e"], [
+        ("Hazard", "wave", C["l5"], C["l5e"], [
             ("compute_hazard", "PGA at bedrock and at the surface", False),
             ("compute_uhs", "uniform hazard spectrum (bedrock + surface)", False),
             ("compute_cms", "conditional mean spectrum at a chosen period", True),
             ("compute_scenario", "deterministic what-if earthquake (M, R)", True),
         ]),
-        ("Risk & exposure", C["l2"], C["l2e"], [
+        ("Risk & exposure", "building", C["l2"], C["l2e"], [
             ("get_fragility", "ESRM20 damage-probability curves for a building", False),
             ("get_city_exposure", "ESRM20 building stock around a city", False),
             ("compute_damage", "damage-state probabilities at the site hazard", True),
             ("compute_risk", "average annual loss for one building class", True),
         ]),
-        ("Engineering workflows", C["l3"], C["l3e"], [
+        ("Engineering workflows", "flow", C["l3"], C["l3e"], [
             ("compute_surface_spectrum", "site-amplified spectrum + CMS in one call", True),
             ("estimate_loss", "hazard → fragility → loss, one call", True),
             ("evaluate_retrofit", "loss before vs after strengthening", True),
             ("select_records", "matching ESM waveforms for time-history analysis", True),
         ]),
-        ("Output & reports", C["l4"], C["l4e"], [
+        ("Output & reports", "report", C["l4"], C["l4e"], [
             ("set_preferences / get_preferences", "colour-blind-safe palettes, output folder", False),
             ("generate_report", "one self-contained HTML report of the session", False),
             ("clear_report / show_report_status", "manage the report content", False),
@@ -343,7 +569,7 @@ def fig3_tool_catalogue():
     TILE_GAP = 0.0105
     HEAD_H = 0.055
 
-    for (grp, fc, ec, tools), (r, c) in zip(GROUPS, positions):
+    for (grp, icon, fc, ec, tools), (r, c) in zip(GROUPS, positions):
         x0 = 0.012 + c * (col_w + col_gap)
         ytop = row_top[r]
         n = len(tools)
@@ -352,7 +578,9 @@ def fig3_tool_catalogue():
              rounding=0.012)
         rbox(ax, x0 + 0.006, ytop - HEAD_H - 0.006, col_w - 0.012, HEAD_H,
              fc, ec, lw=0.0, rounding=0.010)
-        ax.text(x0 + col_w / 2, ytop - HEAD_H / 2 - 0.006, grp, fontsize=11,
+        y_head = ytop - HEAD_H / 2 - 0.006
+        draw_icon(icon, ax, x0 + 0.040, y_head, 0.30, fc, ec)
+        ax.text(x0 + col_w / 2 + 0.026, y_head, grp, fontsize=11,
                 weight="bold", ha="center", va="center", color=ec)
         y = ytop - HEAD_H - 0.020
         for name, desc, is_new in tools:
@@ -584,9 +812,7 @@ def fig7_disagg_cms():
         ax.set_ylim(4.4, 8.1)
         ax.set_xlabel("Joyner–Boore distance (km)")
         ax.set_ylabel("Moment magnitude M$_w$")
-        err = rs["selection"].get("mean_error_norm", float("nan"))
-        ax.set_title(f"{tag} {city} — spectral-shape error ε = {err:.2f}",
-                     fontsize=11)
+        ax.set_title(f"{tag} {city}", fontsize=11)
         ax.grid(which="both", linestyle=":", alpha=0.45)
         ax.set_axisbelow(True)
         if city == "Vienna":
@@ -685,7 +911,7 @@ def fig8_aal_map():
                         + [r["AAL_loss_ratio"] for r in mur_rows.values()])
     all_vals *= 100.0  # percent
     norm = LogNorm(vmin=max(all_vals.min(), 1e-4), vmax=all_vals.max())
-    cmap = plt.get_cmap("YlOrRd")
+    cmap = plt.get_cmap("viridis")
 
     # Per-city label placement (dx, dy in degrees) to de-conflict the dense
     # Italian and Adriatic clusters; default is centred just above the marker.
@@ -704,11 +930,11 @@ def fig8_aal_map():
     fig, axes = plt.subplots(1, 2, figsize=(9.4, 3.9))
     panels = [
         (axes[0], rc_rows, "(a) Mid-rise reinforced concrete",
-         "CR-LFINF-CDM-0H4", True),
+         "CR-LFINF-CDM-0H4", True, "building_mid"),
         (axes[1], mur_rows, "(b) Low-rise unreinforced masonry",
-         "MUR-CL99-LWAL-DNO-H2", False),
+         "MUR-CL99-LWAL-DNO-H2", False, "building_low"),
     ]
-    for ax, rows, title, code, show_names in panels:
+    for ax, rows, title, code, show_names, icon in panels:
         ax.set_facecolor("#D9E7F0")
         ax.grid(False)
         world.plot(ax=ax, color="#F2EFE6", edgecolor="#A8A493",
@@ -733,6 +959,9 @@ def fig8_aal_map():
         for sp in ax.spines.values():
             sp.set_color("#A8A493")
         ax.set_title(f"{title}\n{code}", fontsize=9.0, linespacing=1.3)
+        # building-type glyph (tall = mid-rise, short/wide = low-rise)
+        draw_icon(icon, ax, BBOX[0] + 1.9, BBOX[3] - 1.7, 0.50,
+                  C["l2"], C["l2e"])
 
     sm = ScalarMappable(cmap=cmap, norm=norm)
     sm.set_array([])

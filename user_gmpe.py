@@ -204,6 +204,25 @@ class UserGMM:
     ):
         self.predict_raw = predict
         self.sigma_lnSa  = sigma_lnSa
+        # Detect whether the user's predict() can receive the rupture
+        # hypocentral depth (6th positional, named 'hypo_depth', or **kwargs).
+        # Depth-aware GMMs (e.g. the SBR network) then get the real OQ depth
+        # instead of a hardcoded default; 5-arg predict() stays unaffected.
+        self._accepts_depth = False
+        try:
+            import inspect
+            _params = inspect.signature(predict).parameters
+            _pos = [p for p in _params.values()
+                    if p.kind in (inspect.Parameter.POSITIONAL_ONLY,
+                                  inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+            self._accepts_depth = (
+                "hypo_depth" in _params
+                or len(_pos) >= 6
+                or any(p.kind == inspect.Parameter.VAR_KEYWORD
+                       for p in _params.values())
+            )
+        except (TypeError, ValueError):
+            pass
         self.name        = re.sub(r"[^A-Za-z0-9_]", "_", name) or "UserGMM"
         self.trt         = _canonicalise_trt(trt)
         if self.trt not in _KNOWN_TRTS:
@@ -213,10 +232,19 @@ class UserGMM:
         self.imc = imc
 
     def predict_lnSa(self, mag: float, rjb: float, rrup: float,
-                     vs30: float, period: float) -> tuple[float, float]:
+                     vs30: float, period: float,
+                     hypo_depth: float | None = None) -> tuple[float, float]:
         """Standardised interface used by the OpenQuake wrapper.
-        Calls the user's predict() and resolves the sigma."""
-        out = self.predict_raw(mag, rjb, rrup, vs30, period)
+        Calls the user's predict() and resolves the sigma.
+
+        hypo_depth (rupture hypocentral depth, km) is forwarded to predict()
+        only when that function declares it (see self._accepts_depth); legacy
+        5-argument predict functions are called unchanged.
+        """
+        if self._accepts_depth and hypo_depth is not None:
+            out = self.predict_raw(mag, rjb, rrup, vs30, period, hypo_depth)
+        else:
+            out = self.predict_raw(mag, rjb, rrup, vs30, period)
         if isinstance(out, tuple) or isinstance(out, list):
             if len(out) == 2:
                 return float(out[0]), float(out[1])
@@ -342,6 +370,8 @@ def _build_oq_gmpe(user_gmm: UserGMM):
                  if "rrup" in ctx.dtype.names
                  else rjbs)
         vs30s = np.asarray(ctx.vs30, dtype=float)
+        depths = (np.asarray(ctx.hypo_depth, dtype=float)
+                  if "hypo_depth" in ctx.dtype.names else None)
         n_ctx = len(mags)
         for i, imt in enumerate(imts):
             T = 0.0 if "PGA" in str(imt) else float(imt.period)
@@ -349,6 +379,7 @@ def _build_oq_gmpe(user_gmm: UserGMM):
                 mu, sg = self._user_gmm.predict_lnSa(
                     float(mags[j]), float(rjbs[j]),
                     float(rrups[j]), float(vs30s[j]), T,
+                    hypo_depth=(float(depths[j]) if depths is not None else None),
                 )
                 mean[i, j] = mu
                 sig[i, j]  = sg
@@ -370,7 +401,10 @@ def _build_oq_gmpe(user_gmm: UserGMM):
             "DEFINED_FOR_INTENSITY_MEASURE_COMPONENT" : imc_const,
             "DEFINED_FOR_STANDARD_DEVIATION_TYPES"    : {const.StdDev.TOTAL},
             "REQUIRES_SITES_PARAMETERS"               : {"vs30"},
-            "REQUIRES_RUPTURE_PARAMETERS"             : {"mag"},
+            "REQUIRES_RUPTURE_PARAMETERS"             : (
+                {"mag", "hypo_depth"}
+                if getattr(user_gmm, "_accepts_depth", False) else {"mag"}
+            ),
             "REQUIRES_DISTANCES"                      : {"rjb", "rrup"},
             "__init__"                                : _init,
             "compute"                                 : _compute,

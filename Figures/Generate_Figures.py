@@ -414,11 +414,21 @@ def make_mae_validation(out_name: str = "figure_s2_mae_validation_maps.png") -> 
     lakes = gpd.read_file(lakes_shp    ).cx[BBOX[0]:BBOX[2], BBOX[1]:BBOX[3]]
 
     norm = Normalize(vmin=VMIN, vmax=VMAX)
+    # Cities are highlighted per panel when MAE(ln) > 0.20 (data-driven);
+    # offsets keep the value labels from colliding (esp. the Balkan cluster).
+    MAE_HIGHLIGHT = 0.25
     OUTLIER_OFFSETS = {
         "Chisinau":  (+0.7, +0.9),
         "Bucharest": (+0.7, -1.1),
         "Berlin":    (-0.7, +0.9),
-        "Dublin":    (-0.9, +0.9),
+        "Tirana":    (-1.0, +0.6),
+        "Nice":      (+0.4, -1.2),
+        "Ljubljana": (+0.7, +0.8),
+        "Porto":     (-0.5, -1.2),
+        "Bern":      (-1.1, +0.5),
+        "Athens":    (+0.7, -1.0),
+        "Vlore":     (-1.0, -0.9),
+        "Reykjavik": (+0.8, -0.6),
     }
 
     # Two side-by-side Europe panels with the same modest gap that
@@ -480,7 +490,7 @@ def make_mae_validation(out_name: str = "figure_s2_mae_validation_maps.png") -> 
         for city, lon, lat, m475_, m2475_ in rows:
             val     = m475_ if attr == "m475" else m2475_
             color   = MAE_CMAP(norm(val))
-            is_out  = city in OUTLIERS
+            is_out  = val > MAE_HIGHLIGHT          # data-driven: MAE(ln) > 0.20
             sz      = 72 if is_out else 40
 
             if is_out:

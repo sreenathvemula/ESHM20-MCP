@@ -203,9 +203,15 @@ def _paginate(base_url_fn, label, timeout=20):
 
 
 def _safe_decode(data: bytes, label: str) -> str | None:
-    """Decode bytes to UTF-8. Returns None on failure."""
+    """Decode bytes to UTF-8. Returns None on failure.
+
+    Uses 'utf-8-sig' so a leading BOM is stripped (two ESRM20 exposure CSVs —
+    Italy_Ind, Iceland_Com — carry a UTF-8 BOM; leaving it intact corrupts the
+    first CSV header 'LONGITUDE' -> '﻿LONGITUDE', sending every asset to
+    lon=0.0). 'utf-8-sig' decodes plain UTF-8 unchanged when no BOM is present.
+    """
     try:
-        return data.decode("utf-8")
+        return data.decode("utf-8-sig")
     except UnicodeDecodeError as e:
         logger.warning(f"UTF-8 decode failed for {label}: {e}")
         return None
@@ -226,7 +232,7 @@ def fetch_file(file_path, ref=_ESHM20_DEFAULT_REF):
     """
     cp = _cache_path(file_path)
     if cp.exists():
-        return cp.read_text(encoding="utf-8")
+        return cp.read_text(encoding="utf-8-sig")  # utf-8-sig strips any BOM
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     refs_to_try = _build_refs_to_try(ref)
@@ -289,18 +295,14 @@ def fetch_file_from_project(project_id, file_path, ref=_ESHM20_DEFAULT_REF,
     local_fallback = _best_local_fallback(file_path) if allow_local_fallback else None
 
     if cp.exists():
-        try:
-            if (local_fallback is not None and
-                    local_fallback.stat().st_mtime > cp.stat().st_mtime):
-                data = local_fallback.read_bytes()
-                text = _safe_decode(data, str(local_fallback))
-                if text is not None:
-                    cp.write_bytes(data)
-                    logger.info(f"Refreshed text cache from local file: {local_fallback}")
-                    return text
-        except OSError:
-            pass
-        return cp.read_text(encoding="utf-8")
+        # Cache hit: return the cached upstream bytes as-is. We deliberately do
+        # NOT let a same-named local 'Sample Data' file overwrite a populated
+        # cache based on mtime — mtime is not a freshness signal for bundled
+        # sample files, and a newer-mtime sample (after a git checkout / unzip /
+        # touch) was silently and permanently replacing fresh upstream data.
+        # Local fallbacks apply only when the cache is ABSENT and the network
+        # fails (handled below). utf-8-sig strips any BOM on the cached file.
+        return cp.read_text(encoding="utf-8-sig")
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     refs_to_try = _project_ref(project_id, ref)
@@ -369,15 +371,10 @@ def fetch_binary_from_project(project_id, file_path, ref=_ESHM20_DEFAULT_REF,
     local_fallback = _best_local_fallback(file_path) if allow_local_fallback else None
 
     if cp.exists():
-        try:
-            if (local_fallback is not None and
-                    local_fallback.stat().st_mtime > cp.stat().st_mtime):
-                data = local_fallback.read_bytes()
-                cp.write_bytes(data)
-                logger.info(f"Refreshed binary cache from local file: {local_fallback}")
-                return data
-        except OSError:
-            pass
+        # Cache hit: return cached bytes. See fetch_file_from_project — no
+        # mtime-based local overwrite (it silently replaced fresh upstream
+        # xlsx with bundled samples). Local fallback applies only when the
+        # cache is absent and the network fails (handled below).
         return cp.read_bytes()
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)

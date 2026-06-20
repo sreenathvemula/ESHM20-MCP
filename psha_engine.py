@@ -64,6 +64,12 @@ import numpy as np
 import os as _os
 _os.environ.setdefault("OQ_DISTRIBUTE", "no")
 from openquake.hazardlib.calc.hazard_curve import calc_hazard_curves
+from openquake.hazardlib.calc.filters import (
+    SourceFilter,
+    IntegrationDistance,
+    MINMAG as _OQ_MINMAG,
+    MAXMAG as _OQ_MAXMAG,
+)
 from openquake.hazardlib.geo import Point
 from openquake.hazardlib.gsim.base import GMPE
 from openquake.hazardlib.imt import PGA, PGV, SA
@@ -404,6 +410,56 @@ def _build_trt_max_dist(by_trt: dict, region_cfg: dict) -> dict:
     return {trt: trt_dist.get(trt, MAXDIST_KM) for trt in by_trt}
 
 
+def _build_src_filter(site_col, max_dist: dict) -> SourceFilter:
+    """Wrap the site collection in a SourceFilter carrying per-TRT integration
+    distances.
+
+    calc_hazard_curves only applies maximum_distance via
+    ``srcfilter.integration_distance(trt)`` and ONLY when its second argument
+    is a SourceFilter (i.e. when ``sitecol is not srcfilter``). Passing a bare
+    SiteCollection — as this engine did previously — makes OQ ignore the
+    maximum_distance kwarg entirely and fall back to its internal ~1000 km
+    default for EVERY TRT, silently discarding the ESHM20-official per-TRT
+    cutoffs (Volcanic 50, Shallow 200, Craton 400, Interface 250, Inslab 300,
+    Deep 500 km). Wrapping the sitecol here makes the cutoffs bite.
+    """
+    return SourceFilter(site_col, _make_integration_distance(max_dist))
+
+
+def _make_integration_distance(max_dist: dict) -> IntegrationDistance:
+    """Build an OQ IntegrationDistance (trt -> [(mag, dist), ...]) from a flat
+    {trt: distance_km} dict. Suitable both as a SourceFilter argument and as a
+    ContextMaker ``param['maximum_distance']`` (used by the disagg/CMS path).
+    """
+    idist = IntegrationDistance()
+    for trt, dist in max_dist.items():
+        d = float(dist)
+        idist[trt] = [(_OQ_MINMAG, d), (_OQ_MAXMAG, d)]
+    # IntegrationDistance.__missing__ requires a 'default' entry for any TRT
+    # queried that is not explicitly listed; use the largest configured cutoff.
+    if "default" not in idist:
+        d = float(max(max_dist.values())) if max_dist else MAXDIST_KM
+        idist["default"] = [(_OQ_MINMAG, d), (_OQ_MAXMAG, d)]
+    return idist
+
+
+def _gsim_supported_imts(gsim, imtls) -> list:
+    """Return the subset of imtls keys whose IMT class the GSIM defines.
+
+    A TRT's GMM may not define every requested IMT (e.g. BCHydroESHM20SSlab,
+    the deep/Vrancea GMM, has no PGV). Passing an unsupported IMT to
+    calc_hazard_curves makes the whole TRT call raise, which previously dropped
+    the ENTIRE deep TRT — deleting its PGA/SA hazard and under-predicting
+    Vrancea/subduction sites by ~4x whenever PGV was also requested. This lets
+    callers compute only the IMTs each TRT supports.
+    """
+    try:
+        sup = {c.__name__ for c in gsim.DEFINED_FOR_INTENSITY_MEASURE_TYPES}
+    except Exception:
+        return list(imtls)
+    return [k for k in imtls if str(k).split("(")[0] in sup]
+
+
 # ── _run_gmpe_branch ──────────────────────────────────────────────────────────
 def _run_gmpe_branch(by_trt_sources, site_col, imtls, trt_gmpe_map,
                      region_cfg: dict):
@@ -418,8 +474,11 @@ def _run_gmpe_branch(by_trt_sources, site_col, imtls, trt_gmpe_map,
     poisons the whole call), fall back to per-TRT calls so that a single
     bad source type does not zero-out every other TRT's contribution.
 
-    Both paths pass maximum_distance= so OQ's ContextMaker uses
-    ESHM20-official per-TRT distance cutoffs rather than its internal 300 km default.
+    Both paths wrap the site collection in a SourceFilter (via
+    _build_src_filter) so OQ's ContextMaker actually applies the
+    ESHM20-official per-TRT distance cutoffs. Passing a bare SiteCollection
+    (the previous behaviour) caused OQ to silently ignore the cutoffs and use
+    its internal ~1000 km default for every TRT.
     """
     acc = {imt: np.zeros(len(imtls[imt])) for imt in imtls}
 
@@ -471,31 +530,49 @@ def _run_gmpe_branch(by_trt_sources, site_col, imtls, trt_gmpe_map,
     _ps_dist     = float(get_official_setting(_region_key, "pointsource_distance",
                                           POINT_SOURCE_DISTANCE)                               or POINT_SOURCE_DISTANCE)
 
-    # Attempt 1: single combined call (fast path)
-    combined_err = None
-    try:
-        curves = calc_hazard_curves(
-            all_sources, site_col, imtls,
-            gsim_by_trt,
-            truncation_level    = _trunc,
-            investigation_time  = _inv_time,
-            maximum_distance    = max_dist,
-            pointsource_distance = _ps_dist,
-        )
-        for imt_str in imtls:
-            rates = _extract_rates(curves, imt_str)
-            if rates is not None:
-                acc[imt_str] += rates
-        return acc
-    except Exception as err:
-        combined_err = err
-        logger.warning(
-            f"calc_hazard_curves combined call failed: {combined_err} "
-            f"— retrying per-TRT to isolate the bad source type"
-        )
+    # Per-TRT supported IMTs. A TRT's GMM may not define every requested IMT
+    # (the deep BCHydroESHM20SSlab GMM has no PGV). The combined fast path
+    # requires every active GSIM to support every IMT; otherwise we go per-TRT
+    # and compute only each TRT's supported IMTs, so an unsupported IMT skips
+    # that IMT for that TRT instead of dropping the whole TRT.
+    trt_imts = {trt: _gsim_supported_imts(g, imtls) for trt, g in gsim_by_trt.items()}
+    _all_support_all = all(len(v) == len(imtls) for v in trt_imts.values())
 
-    if _is_area_disc_error(combined_err):
-        raise combined_err
+    # Attempt 1: single combined call (fast path) — only when every TRT's GMM
+    # supports every requested IMT.
+    combined_err = None
+    if _all_support_all:
+        try:
+            # NB: maximum_distance MUST be supplied via a SourceFilter (not the
+            # maximum_distance= kwarg, which calc_hazard_curves silently ignores).
+            # pointsource_distance is not consumed by calc_hazard_curves either,
+            # so point sources are evaluated in full (accurate, not collapsed).
+            srcfilter = _build_src_filter(site_col, max_dist)
+            curves = calc_hazard_curves(
+                all_sources, srcfilter, imtls,
+                gsim_by_trt,
+                truncation_level    = _trunc,
+                investigation_time  = _inv_time,
+            )
+            for imt_str in imtls:
+                rates = _extract_rates(curves, imt_str)
+                if rates is not None:
+                    acc[imt_str] += rates
+            return acc
+        except Exception as err:
+            combined_err = err
+            logger.warning(
+                f"calc_hazard_curves combined call failed: {combined_err} "
+                f"— retrying per-TRT to isolate the bad source type"
+            )
+        if _is_area_disc_error(combined_err):
+            raise combined_err
+    else:
+        _unsup = {t: sorted(set(imtls) - set(v)) for t, v in trt_imts.items() if len(v) != len(imtls)}
+        logger.info(
+            f"Per-TRT IMT support differs (unsupported per TRT: {_unsup}); "
+            f"using per-TRT calls so unsupported IMTs skip only their own TRT."
+        )
 
     # Attempt 2: per-TRT calls (fault-isolation fallback)
     any_succeeded = False
@@ -504,27 +581,34 @@ def _run_gmpe_branch(by_trt_sources, site_col, imtls, trt_gmpe_map,
         trt_sources = by_trt_sources[trt_str]
         if not trt_sources:
             continue
+        # Only the IMTs this TRT's GMM defines (e.g. deep GMM has no PGV).
+        sub_keys = trt_imts.get(trt_str) or list(imtls)
+        if not sub_keys:
+            continue
+        sub_imtls = {k: imtls[k] for k in sub_keys}
         _td = get_trt_distances(region_cfg)
         trt_max_dist = {trt_str: _td.get(trt_str, MAXDIST_KM)}
         try:
+            trt_srcfilter = _build_src_filter(site_col, trt_max_dist)
             curves = calc_hazard_curves(
-                trt_sources, site_col, imtls,
+                trt_sources, trt_srcfilter, sub_imtls,
                 {trt_str: gsim_inst},
                 truncation_level   = _trunc,
                 investigation_time = _inv_time,
-                maximum_distance   = trt_max_dist,
-                pointsource_distance = _ps_dist,
             )
-            for imt_str in imtls:
+            for imt_str in sub_imtls:
                 rates = _extract_rates(curves, imt_str)
                 if rates is not None:
                     acc[imt_str] += rates
             any_succeeded = True
             logger.info(
                 f"  Per-TRT call succeeded: '{trt_str}' "
-                f"({len(trt_sources)} sources)"
+                f"({len(trt_sources)} sources, {len(sub_imtls)}/{len(imtls)} IMTs)"
             )
         except Exception as trt_err:
+            # Preserve the area-disc retry path (handled by the caller).
+            if _is_area_disc_error(trt_err):
+                raise
             failed_trts.append(trt_str)
             logger.error(
                 f"  Per-TRT call FAILED: '{trt_str}' "
@@ -846,17 +930,25 @@ def _log_gmpe_lt(gmpe_lt: dict, region: str, user_lt: dict | None = None) -> Non
 
 # Gauss-Hermite top-3 weights (middle three of [0.01126, 0.22208, 0.53332,
 # 0.22208, 0.01126]) renormalised to sum to 1.0.
-_GH3_WEIGHTS_RAW = (0.22208, 0.53332, 0.22208)
+# ORDER MATTERS: branches are selected by marginal weight DESCENDING, so rank 0
+# is always the MEDIAN (sigma_mu=0) branch and ranks 1/2 are the two symmetric
+# wings. The central GH weight (0.53332) must therefore come FIRST so it lands
+# on the median; each wing gets 0.22208. (Previously this was ordered
+# (0.22208, 0.53332, 0.22208), which—applied by descending-weight rank—put the
+# peak GH weight on an off-median (-sigma) branch and the smallest on the
+# median, biasing the mode-3 mean ~14% low toward -sigma.)
+_GH3_WEIGHTS_RAW = (0.53332, 0.22208, 0.22208)
 _GH3_WEIGHTS = tuple(w / sum(_GH3_WEIGHTS_RAW) for w in _GH3_WEIGHTS_RAW)
 
 
 def _run_three_gmpe_variant(by_trt: dict, site_col, imtls: dict,
                              gmpe_lt: dict, region_cfg: dict) -> dict:
     """3-GMPE variant: weighted average of the 3 central Gauss-Hermite GMPE
-    branches per TRT, with weights (0.22208, 0.53332, 0.22208) normalised to 1.0.
+    branches per TRT, with weights (0.53332, 0.22208, 0.22208) normalised to 1.0
+    — central weight first so it lands on the rank-0 median branch.
 
     For each TRT, sort GMPE branches by weight descending, take top-3.
-    Call k=0,1,2: all TRTs use their k-th ranked branch.
+    Call k=0,1,2: all TRTs use their k-th ranked branch (k=0 is the median).
     H_mean(x) ≈ Σ_k _GH3_WEIGHTS[k] * H_k(x).
 
     This approximation assumes perfect correlation of the sigma_mu epsilon
@@ -1031,6 +1123,11 @@ def _disaggregate(site_lat, site_lon, vs30, target_imt_str, target_level,
                 merged_occ = [e_rates.get(m, 0.0) + n_rates.get(m, 0.0) for m in all_mags]
                 existing.mfd = _ArbitraryMFD(all_mags, merged_occ)
 
+    # Per-TRT integration distances so disaggregation respects the same
+    # ESHM20-official cutoffs as the hazard curve it disaggregates. Unlike
+    # calc_hazard_curves, ContextMaker reads param['maximum_distance'] directly.
+    _dis_idist = _make_integration_distance(_build_trt_max_dist(_merged_dis, region_cfg))
+
     # Build one ContextMaker per TRT
     _trt_cmakers: dict = {}
     for trt_str in _merged_dis:
@@ -1045,6 +1142,7 @@ def _disaggregate(site_lat, site_lon, vs30, target_imt_str, target_level,
                 'imtls': imtls_dis,
                 'truncation_level': trunc,
                 'investigation_time': 1.0,
+                'maximum_distance': _dis_idist,
             })
             _trt_cmakers[trt_str] = cmaker
         except Exception:

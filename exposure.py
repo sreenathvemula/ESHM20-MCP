@@ -53,6 +53,7 @@ from typing import Dict, List, Optional, Tuple
 
 from config import ESRM20_EXPO_PROJ, EXPO_REF
 from gitlab_cache import fetch_file_from_project
+from geocoder import normalize_country_name
 
 logger = logging.getLogger(__name__)
 
@@ -195,6 +196,11 @@ def _fetch_country_exposure(country: str, occ_type: str) -> Optional[List[dict]]
     -------
     list of asset dicts, or None if the file could not be fetched.
     """
+    # Normalise endonyms / accented / spaced inputs to the EFEHR canonical
+    # filename component (e.g. "Türkiye" -> "Turkey", "Czech Republic" ->
+    # "Czechia") so the GitLab path resolves instead of silently 404-ing.
+    country = normalize_country_name(country)
+
     cache_key = (country, occ_type)
     if cache_key in _CSV_CACHE:
         _CSV_CACHE.move_to_end(cache_key)
@@ -285,7 +291,9 @@ def _extract_height_range(taxonomy: str) -> Optional[Tuple[int, int]]:
       ESRM20 H:1        → (1, 1)
       ESRM20 HBET:3-5   → (3, 5)
       ESRM20 HBET:6-    → (6, 999)   open-ended
-      GEM    _H4        → (4, 4)
+      GEM    -H4 / _H4  → (4, 4)
+      GEM    0H2 / 0H4  → (2, 2) / (4, 4)   (canonical alias form, e.g.
+                          CR-LFINF-CDL-0H2 / CR-LFINF-CDM-0H4)
     Returns None if no height information is present.
     """
     # HBET range checked BEFORE open-ended to avoid partial match on HBET:3-5
@@ -299,7 +307,13 @@ def _extract_height_range(taxonomy: str) -> Optional[Tuple[int, int]]:
     if m:
         n = int(m.group(1))
         return n, n
-    m = re.search(r"[-_]H(\d+)$", taxonomy)
+    # Trailing GEM height token. HBET/H: are already ruled out above, so any
+    # trailing "H<digits>" is the height — match it regardless of the preceding
+    # character. The previous pattern r"[-_]H(\d+)$" required a '-'/'_' before
+    # 'H' and so silently FAILED on the canonical alias forms '...0H2'/'...0H4'
+    # (a digit precedes H), disabling height filtering for the most common RC
+    # building types.
+    m = re.search(r"H(\d+)$", taxonomy)
     if m:
         n = int(m.group(1))
         return n, n

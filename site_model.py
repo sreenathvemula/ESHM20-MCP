@@ -170,6 +170,12 @@ def _load_region(region_name: str) -> bool:
 
 
 # Nearest-neighbour lookup
+# Max angular distance (deg) to accept a nearest grid node. The ESHM20 site
+# grids are ~0.1° spacing; ~2 cells tolerates legitimate near-edge points while
+# rejecting coordinates that fall outside the grid (which would snap to an edge).
+_GRID_TOL_DEG = 0.2
+
+
 def _nn_lookup(region_name: str, lat: float, lon: float) -> Optional[SiteParams]:
     """
     Return SiteParams at the nearest cached grid point, or None.
@@ -184,7 +190,22 @@ def _nn_lookup(region_name: str, lat: float, lon: float) -> Optional[SiteParams]
     cos_lat = np.float32(np.cos(np.radians(lat)))
     dlat = lats - np.float32(lat)
     dlon = (lons - np.float32(lon)) * cos_lat
-    idx = np.argmin(dlat * dlat + dlon * dlon)
+    d2  = dlat * dlat + dlon * dlon
+    idx = int(np.argmin(d2))
+    # Grid-bounds guard: get_region_config's routing boxes are larger than the
+    # actual site grids, so a coordinate inside the box but outside the grid
+    # would otherwise silently snap to a far edge node. Reject when the nearest
+    # node is more than ~2 grid cells (~0.2°) away; the caller then falls back
+    # to reference site defaults instead of using a bogus edge node.
+    nearest_deg = float(np.sqrt(d2[idx]))
+    if nearest_deg > _GRID_TOL_DEG:
+        logger.warning(
+            f"Site-model lookup for ({lat:.4f}, {lon:.4f}) in region "
+            f"'{region_name}': nearest grid node is {nearest_deg:.3f}deg away "
+            f"(> {_GRID_TOL_DEG}deg) — coordinate is outside the site grid; "
+            f"falling back to reference site defaults."
+        )
+        return None
     return SiteParams(
         vs30         = 800.0,
         vs30measured = True,

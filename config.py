@@ -180,7 +180,14 @@ KOTHA_MAIN_SHALLOW = [
     ("KothaEtAl2020ESHM20[sigma_mu_epsilon=2.85697000]", _W5[4]),
 ]
 
-_W5_CRATON = [0.009008, 0.177664, 0.426656, 0.177664, 0.009008]
+# In the official GMPE LT the Craton branchset is 0.8 ESHM20Craton (15 branches)
+# + 0.2 KothaEtAl2020ESHM20 backbone (an irregular one-sided quadrature with only
+# positive sigma_mu/c3 epsilons, which does not map onto the reduced 5-branch
+# collapse). This reduced fallback keeps only the ESHM20Craton component
+# (collapsed 15->5 over c3_epsilon) and RENORMALISES it to sum to 1.0 — i.e. a
+# pure-Craton 5-branch tree. Previously the weights summed to 0.8, leaving the
+# Craton fallback un-normalised (mean GMPE under-weighted by 20%).
+_W5_CRATON = list(_W5)  # = [0.01126, 0.22208, 0.53332, 0.22208, 0.01126], sum 1.0
 
 ESHM20_CRATON = [
     ("ESHM20Craton[epsilon=-2.856970]", _W5_CRATON[0]),
@@ -291,8 +298,14 @@ _SMU_STR = {
     +2.857: "sigma_mu_epsilon=2.85697000,",
 }
 
+# The Iceland "Atlantic Active Region" branchset encodes its epistemic (sigma_mu)
+# axis ENTIRELY through the Iceland-calibrated per-period dl2l median shifts — the
+# XML branches carry NO sigma_mu_epsilon. Injecting sigma_mu_epsilon on top of the
+# dl2l block (the previous behaviour) added a spurious second median shift to the
+# 4 off-central branches (~0.467 aggregate weight), biasing the region-defining
+# GMPE. _SMU_STR is therefore NOT prepended here.
 KOTHA_ICELAND_DL2L = [
-    (f"KothaEtAl2020ESHM20[{_SMU_STR[smu]}{_DL2L_SMU[smu]}]", w)
+    (f"KothaEtAl2020ESHM20[{_DL2L_SMU[smu]}]", w)
     for smu, w in [(-2.857, _W5[0]), (-1.356, _W5[1]), (0.000, _W5[2]),
                    (+1.356, _W5[3]), (+2.857, _W5[4])]
 ]

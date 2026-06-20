@@ -10,10 +10,58 @@ Strategy: built-in DB first (avoids geographic ambiguity), then Nominatim OSM.
 
 import json
 import logging
+import unicodedata
 import urllib.parse
 import urllib.request
 
 logger = logging.getLogger(__name__)
+
+# ── Country-name normalisation ────────────────────────────────────────────────
+# The ESRM20 exposure filenames and the European_Risk_*.csv "Name" column use a
+# fixed set of ASCII English names with spaces written as underscores
+# (e.g. Turkey, Czechia, North_Macedonia, Bosnia_and_Herzegovina, United_Kingdom).
+# Nominatim's reverse geocoder (even with accept-language=en) returns endonyms or
+# modern official names that diverge from these (Türkiye, Czech Republic, …),
+# which previously produced 404s and silent None exposure/risk lookups. Map the
+# common variants (accent-folded, lower-cased, spaces normalised) to the EFEHR
+# canonical spelling.
+_COUNTRY_ALIASES = {
+    "turkiye": "Turkey", "turkey": "Turkey",
+    "czech republic": "Czechia", "czechia": "Czechia", "cesko": "Czechia",
+    "republic of north macedonia": "North_Macedonia",
+    "north macedonia": "North_Macedonia", "macedonia": "North_Macedonia",
+    "republic of moldova": "Moldova", "moldova": "Moldova",
+    "bosnia and herzegovina": "Bosnia_and_Herzegovina", "bosnia": "Bosnia_and_Herzegovina",
+    "great britain": "United_Kingdom", "united kingdom": "United_Kingdom", "uk": "United_Kingdom",
+    "england": "United_Kingdom", "scotland": "United_Kingdom", "wales": "United_Kingdom",
+    "northern ireland": "United_Kingdom",
+    "republic of kosovo": "Kosovo", "kosova": "Kosovo", "kosovo": "Kosovo",
+    "hellenic republic": "Greece", "hellas": "Greece", "ellada": "Greece",
+    "crna gora": "Montenegro",
+    "republika srbija": "Serbia", "srbija": "Serbia",
+    "republic of ireland": "Ireland", "eire": "Ireland",
+    "isle of man": "Isle_of_Man",
+}
+
+
+def normalize_country_name(raw):
+    """Map a raw country string (Nominatim endonym, user input, accented form) to
+    the EFEHR canonical exposure/risk spelling (ASCII, spaces -> underscores).
+
+    Unknown countries fall through accent-folded with spaces underscored, which
+    already matches the EFEHR convention for the simple single-word cases
+    (Italy, France, Spain, …).
+    """
+    if not raw:
+        return raw
+    folded = "".join(
+        c for c in unicodedata.normalize("NFKD", str(raw))
+        if not unicodedata.combining(c)
+    )
+    key = folded.lower().replace("_", " ").strip()
+    if key in _COUNTRY_ALIASES:
+        return _COUNTRY_ALIASES[key]
+    return folded.strip().replace(" ", "_")
 
 # Built-in city database covering frequently queried European cities.
 # Keyed by lowercase city name; values are (lat, lon) WGS-84.
@@ -84,12 +132,14 @@ def get_city_latlon(city, country=""):
     """
     key = city.strip().lower()
 
-    # 1. Check built-in DB first — avoids geographic ambiguity (e.g. "Athens"
-    #    matching Athens, Georgia instead of Athens, Greece).
-    for k in [key, *[k for k in CITY_DB if key in k or k in key]]:
-        if k in CITY_DB:
-            lat, lon = CITY_DB[k]
-            return lat, lon, "built-in database"
+    # 1. Check built-in DB first (EXACT match only) — avoids geographic ambiguity
+    #    (e.g. "Athens" matching Athens, Georgia instead of Athens, Greece) and
+    #    avoids the previous bidirectional-substring matcher silently resolving
+    #    partial names to the wrong city (e.g. "Bar" -> "bari"). Non-exact names
+    #    fall through to the more reliable Nominatim path.
+    if key in CITY_DB:
+        lat, lon = CITY_DB[key]
+        return lat, lon, "built-in database"
 
     # 2. Try Nominatim OSM for cities not in the built-in DB
     try:
@@ -120,12 +170,15 @@ def get_country_from_latlon(lat: float, lon: float) -> tuple[str | None, str]:
     try:
         url = (
             "https://nominatim.openstreetmap.org/reverse"
-            f"?lat={lat}&lon={lon}&format=json&addressdetails=1"
+            f"?lat={lat}&lon={lon}&format=json&addressdetails=1&accept-language=en"
         )
         req = urllib.request.Request(url, headers={"User-Agent": "eshm20_mcp/1.0"})
         with urllib.request.urlopen(req, timeout=5) as r:
             data = json.loads(r.read())
-        country = data.get("address", {}).get("country", "").strip().replace(" ", "_")
+        raw_country = data.get("address", {}).get("country", "").strip()
+        # Map Nominatim's name (e.g. "Türkiye", "Czech Republic") to the EFEHR
+        # canonical exposure/risk spelling so downstream file/CSV lookups match.
+        country = normalize_country_name(raw_country)
         if country:
             return country, "OpenStreetMap Nominatim (reverse)"
     except Exception as e:

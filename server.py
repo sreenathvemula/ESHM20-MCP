@@ -171,10 +171,12 @@ _SITE_PROPS = {
                           "an 'unsupported hazard mode' error.")},
     "n_asm"        : {"type": "integer", "description": "Top ASM branches to retain (default FAST_N_ASM)."},
     "n_fsm"        : {"type": "integer", "description": "Top FSM branches to retain (default FAST_N_FSM)."},
-    "gmpe_mode"    : {"type": "string",  "enum": ["1", "3"],
+    "gmpe_mode"    : {"type": "string",  "enum": ["1", "3", "5"],
                       "description": (
                           "GMPE selection per TRT: '1' = central branch (default), "
-                          "'3' = 3-branch Gauss-Hermite weighted mean.")},
+                          "'3' = 3-branch Gauss-Hermite weighted mean, "
+                          "'5' = full 5-point Gauss-Hermite mean on the sigma_mu axis "
+                          "(restores the outer ±2.857 nodes; slowest).")},
     "gmpe_override": {
         "description": (
             "User-supplied GMPE logic tree that replaces the ESHM20 default for "

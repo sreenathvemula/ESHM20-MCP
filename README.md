@@ -1,6 +1,6 @@
 # ESHM20-MCP — European Seismic Hazard & Risk via Model Context Protocol
 
-> **An AI-accessible PSHA and seismic risk engine for Europe**, exposing the European Seismic Hazard Model 2020 (ESHM20) and European Seismic Risk Model 2020 (ESRM20) as **25 callable MCP tools** backed by `openquake.hazardlib`. The server adds **conditional-spectrum ground-motion record selection** from the Engineering Strong-Motion (ESM) database and accepts **user-supplied custom ground-motion models (GMMs) per tectonic region type** — overriding the ESHM20 default GMPE logic tree on any single call.
+> **An AI-accessible PSHA and seismic risk engine for Europe**, exposing the European Seismic Hazard Model 2020 (ESHM20) and European Seismic Risk Model 2020 (ESRM20) as **24 callable MCP tools** backed by `openquake.hazardlib`. The server adds **conditional-spectrum ground-motion record selection** from the Engineering Strong-Motion (ESM) database and accepts **user-supplied custom ground-motion models (GMMs) per tectonic region type** — overriding the ESHM20 default GMPE logic tree on any single call.
 
 ESHM20-MCP lets AI agents, engineering workflows, or automated pipelines compute seismic hazard and risk for any European site without writing OpenQuake configuration files. Inputs use natural-language parameters (city name, EC8 site class, building type); outputs are structured JSON ready for structural design, insurance pricing, or emergency planning.
 
@@ -459,7 +459,7 @@ python Validation/val_eshm20_extras.py    # regenerate the 10-capital paper pane
 ## Repository Structure
 
 ```
-server.py              MCP JSON-RPC 2.0 server and 25-tool registry
+server.py              MCP JSON-RPC 2.0 server and 24-tool registry
 tools.py               All 25 MCP tool implementations + stateful helpers
 domain_layer.py        Engineering workflow layer (surface_spectrum, estimate_loss, …)
 hazard_kernel.py       Engine abstraction + 4-tier cache routing (L0/L1/L2/L3)

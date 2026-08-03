@@ -1,0 +1,23 @@
+{
+  "upload_type": "software",
+  "title": "ESHM20-MCP: an LLM-agent interface to the 2020 European Seismic Hazard and Risk Models",
+  "description": "Model Context Protocol (MCP) server exposing the 2020 European Seismic Hazard Model (ESHM20) and the 2020 European Seismic Risk Model (ESRM20) through 24 typed endpoints, backed by OpenQuake hazardlib. Covers hazard curves, uniform hazard and conditional mean spectra, surface (site-amplified) hazard, damage and average annual loss, retrofit comparison, per-tectonic-region custom ground-motion model substitution, and conditional-spectrum record selection from the Engineering Strong-Motion database. Companion code to Vemula, Jehel, Cotton and Gatti, \"An LLM-Agent Interface for End-to-End Probabilistic Seismic Hazard and Risk Analysis\" (npj Natural Hazards, in review).",
+  "creators": [
+    {
+      "name": "Vemula, Sreenath",
+      "affiliation": "Université Paris-Saclay, CentraleSupélec, ENS Paris-Saclay, CNRS, LMPS — Laboratoire de Mécanique Paris-Saclay"
+    }
+  ],
+  "license": "cc-by-nc-4.0",
+  "access_right": "open",
+  "keywords": [
+    "probabilistic seismic hazard analysis",
+    "seismic risk",
+    "ESHM20",
+    "ESRM20",
+    "OpenQuake",
+    "Model Context Protocol",
+    "LLM agent",
+    "earthquake engineering"
+  ]
+}

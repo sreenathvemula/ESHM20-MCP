@@ -17,7 +17,7 @@ The same 24 tools and the same OpenQuake-backed compute path serve both front-en
 
 The design, validation, and end-to-end demonstration of the server are described in:
 
-> **Vemula, S., Gatti, F., Jehel, P., & Cotton, F. (2026).** *Agentic Probabilistic Seismic Hazard and Risk Analysis.* Manuscript under review.
+> **Vemula, S., Gatti, F., Jehel, P., & Cotton, F. (2026).** *An LLM-Agent Interface for End-to-End Probabilistic Seismic Hazard and Risk Analysis* Manuscript under review.
 
 Please cite the paper when using this software in academic work.
 

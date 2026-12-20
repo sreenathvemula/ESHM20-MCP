@@ -5,7 +5,23 @@
   "creators": [
     {
       "name": "Vemula, Sreenath",
-      "affiliation": "Université Paris-Saclay, CentraleSupélec, ENS Paris-Saclay, CNRS, LMPS — Laboratoire de Mécanique Paris-Saclay"
+      "affiliation": "Université Paris-Saclay, CentraleSupélec, ENS Paris-Saclay, CNRS, LMPS — Laboratoire de Mécanique Paris-Saclay",
+      "orcid": "0000-0003-0819-6266"
+    },
+    {
+      "name": "Jehel, Pierre",
+      "affiliation": "Université Paris-Saclay, CentraleSupélec, ENS Paris-Saclay, CNRS, LMPS — Laboratoire de Mécanique Paris-Saclay",
+      "orcid": "0000-0002-6164-5043"
+    },
+    {
+      "name": "Cotton, Fabrice",
+      "affiliation": "GFZ Helmholtz Centre for Geosciences; University of Potsdam",
+      "orcid": "0000-0002-9242-3996"
+    },
+    {
+      "name": "Gatti, Filippo",
+      "affiliation": "Université Paris-Saclay, CentraleSupélec, ENS Paris-Saclay, CNRS, LMPS — Laboratoire de Mécanique Paris-Saclay",
+      "orcid": "0000-0001-7174-4048"
     }
   ],
   "license": "cc-by-nc-4.0",

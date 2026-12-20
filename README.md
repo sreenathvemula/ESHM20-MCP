@@ -17,7 +17,7 @@ The same 24 tools and the same OpenQuake-backed compute path serve both front-en
 
 The design, validation, and end-to-end demonstration of the server are described in:
 
-> **Vemula, S., Jehel, P., Cotton, F., & Gatti, F. (2026).** *An LLM-Agent Interface for End-to-End Probabilistic Seismic Hazard and Risk Analysis.* Manuscript under review.
+> **Vemula, S., Jehel, P., Cotton, F. et al.** An LLM-agent interface for end-to-end probabilistic seismic hazard and risk analysis. *npj Nat. Hazards* **3**, 107 (2026). https://doi.org/10.1038/s44304-026-00262-z
 
 Please cite the paper when using this software in academic work.
 
@@ -513,7 +513,7 @@ All files are cached locally at `~/.eshm20_cache` after first download.
 
 ## References
 
-1. Vemula S, Jehel P, Cotton F, Gatti F (2026). *An LLM-Agent Interface for End-to-End Probabilistic Seismic Hazard and Risk Analysis.* Manuscript under review.
+1. Vemula S, Jehel P, Cotton F, Gatti F (2026). An LLM-agent interface for end-to-end probabilistic seismic hazard and risk analysis. *npj Nat. Hazards* 3, 107. https://doi.org/10.1038/s44304-026-00262-z
 2. Danciu L et al. (2021). *The 2020 European Seismic Hazard Model.* EFEHR Technical Report 001. https://doi.org/10.12686/a15
 3. Crowley H et al. (2021). *European Seismic Risk Model (ESRM20).* EFEHR Technical Report 002. DOI: 10.7414/EUC-EFEHR-TR002-ESRM20
 4. Kotha SR et al. (2020). A regionally-adaptable ground-motion model for shallow crustal earthquakes in Europe. *Bull. Earthquake Eng.*

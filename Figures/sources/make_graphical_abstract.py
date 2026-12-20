@@ -1,7 +1,8 @@
 """make_graphical_abstract.py — graphical / visual abstract for the paper
 
-    Vemula, Gatti, Jehel & Cotton (2026)
-    "Agentic Probabilistic Seismic Hazard and Risk Analysis"
+    Vemula, Jehel, Cotton & Gatti (2026)
+    "An LLM-agent interface for end-to-end probabilistic seismic hazard and
+    risk analysis", npj Nat. Hazards 3, 107
 
 npj Natural Hazards does not require a graphical abstract, but it accepts an
 optional *featured image* with the accepted manuscript, and a strong visual

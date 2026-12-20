@@ -12,7 +12,10 @@ run_fast(lat, lon, vs30, imts, progress_fn=None, n_asm=None, n_fsm=None,
 
     GMPE variants (FAST_GMPE_MODE; argument ``gmpe_mode`` overrides the global):
       "1" — highest-weight (central) GMPE branch per active TRT (1 call)
-      "3" — 3-branch Gauss-Hermite weighted mean per TRT (3 calls)
+      "3" — 3-branch Gauss-Hermite weighted mean per TRT (3 calls; default)
+      "5" — full 5-point Gauss-Hermite mean on the sigma_mu axis (5 calls);
+            restores the two outer +/-2.857 sigma_mu nodes that "3" drops,
+            cutting the low bias at wide-spread TRTs (Vrancea, Craton)
 
     area_disc=20 km. Returned curve is ``fast_approx_mean``.
 
@@ -55,6 +58,7 @@ Returns (hcurves, n_used, n_total)
 import logging
 import math
 import importlib
+import re
 import time
 
 import numpy as np
@@ -976,6 +980,111 @@ def _run_three_gmpe_variant(by_trt: dict, site_col, imtls: dict,
     return acc
 
 
+# ── 5-point Gauss-Hermite (full sigma_mu quadrature) ──────────────────────────
+# Full 5-point Gauss-Hermite weights on the sigma_mu (between-model epistemic
+# mean) direction: nodes sigma_mu in {0, +/-1.355626, +/-2.856970}, marginal
+# weights {0.53332, 0.22208, 0.22208, 0.01126, 0.01126} (sum = 1.0). Mode "3"
+# keeps only the inner three nodes and drops the +/-2.856970 OUTER pair. For a
+# lognormal the branch mean equals median * exp(sigma_mu**2 / 2); the dropped
+# upper outer node carries the part of that tail the 3-point rule misses, so
+# mode "3" is biased low by an amount that grows with the GMM epistemic spread.
+# That bias is largest for the wide-spread Non-Subduction-Deep (Vrancea) and
+# Craton families, which is exactly where the validation residual concentrates.
+# Restoring both outer nodes removes it. Secondary epistemic dimensions
+# (c3, theta6, site, model-choice) stay at their central node, so mode "5" is a
+# strict sigma_mu-axis refinement of mode "3", not the full logic tree.
+_GH5_WEIGHTS_RAW = (0.53332, 0.22208, 0.22208, 0.01126, 0.01126)
+_GH5_WEIGHTS = tuple(w / sum(_GH5_WEIGHTS_RAW) for w in _GH5_WEIGHTS_RAW)
+
+_GH_INNER = 1.355626   # sigma_mu inner Gauss-Hermite abscissa
+_GH_OUTER = 2.856970   # sigma_mu outer Gauss-Hermite abscissa
+# A branch is "on the sigma_mu axis" only if it carries no non-zero SECONDARY
+# perturbation (c3 / theta6 / site). The dominant epsilon label is
+# "sigma_mu_epsilon" for the Kotha/BC-Hydro families and a bare "epsilon" for
+# the ESHM20Craton model.
+_SEC_EPS_RE = re.compile(
+    r'(?:c3_epsilon|theta6_adjustment|site_epsilon)\s*=\s*(-?\d+(?:\.\d+)?)')
+_SMU_RE = re.compile(r'sigma_mu_epsilon\s*=\s*(-?\d+(?:\.\d+)?)')
+_EPS_RE = re.compile(r'(?<![_A-Za-z])epsilon\s*=\s*(-?\d+(?:\.\d+)?)')
+
+
+def _smu_value(gsim_str):
+    """sigma_mu perturbation of a branch (craton: bare epsilon), or None if the
+    branch carries a non-zero secondary perturbation and is therefore off the
+    sigma_mu axis. A pure-central branch (no epsilon label) returns 0.0."""
+    for v in _SEC_EPS_RE.findall(gsim_str):
+        if abs(float(v)) > 1e-9:
+            return None
+    m = _SMU_RE.search(gsim_str) or _EPS_RE.search(gsim_str)
+    return 0.0 if m is None else float(m.group(1))
+
+
+def _sigma_mu_gh5_order(branches):
+    """Order GMM branches to the 5 sigma_mu Gauss-Hermite nodes
+    [0, +inner, -inner, +outer, -outer] for use with _GH5_WEIGHTS.
+
+    ``branches`` is a list of (gsim_str, weight). Nodes the tree does not expose
+    (a single-branch Volcanic GMM, a user-supplied GMM, or a TRT whose outer
+    wings are absent) degrade safely: a missing inner wing falls back to the
+    central branch and a missing outer wing falls back to the matching inner
+    wing. Mode "5" is therefore never worse than mode "3" for any TRT and is
+    exact for GMMs with no sigma_mu uncertainty.
+    """
+    central = max(branches, key=lambda b: b[1])[0]
+    pick = {0.0: central}
+    for gsim, _w in branches:
+        v = _smu_value(gsim)
+        if v is None:
+            continue
+        for node in (_GH_INNER, -_GH_INNER, _GH_OUTER, -_GH_OUTER):
+            if node not in pick and abs(v - node) < 0.05:
+                pick[node] = gsim
+    plus_in  = pick.get(_GH_INNER,  central)
+    minus_in = pick.get(-_GH_INNER, central)
+    return [
+        pick.get(0.0, central),
+        plus_in,
+        minus_in,
+        pick.get(_GH_OUTER,  plus_in),
+        pick.get(-_GH_OUTER, minus_in),
+    ]
+
+
+def _run_five_gmpe_variant(by_trt: dict, site_col, imtls: dict,
+                            gmpe_lt: dict, region_cfg: dict) -> dict:
+    """5-GMPE variant: full 5-point Gauss-Hermite mean on the sigma_mu axis.
+
+    Same machinery as ``_run_three_gmpe_variant`` but with five coherent
+    sigma_mu samples per TRT (0, +/-inner, +/-outer) and ``_GH5_WEIGHTS``.
+    Restores the two +/-2.856970 sigma_mu outer nodes that mode "3" drops,
+    removing the low bias that scales with the GMM epistemic spread (largest at
+    the Vrancea and Craton families). Costs five engine calls instead of three.
+    The secondary epistemic dimensions (c3 / theta6 / site / model-choice) are
+    still held at their central node, so this is a strict sigma_mu-axis
+    refinement of mode "3", not a full logic-tree enumeration.
+    """
+    per_trt_nodes = {
+        trt: _sigma_mu_gh5_order(resolve_gmpe_branches(trt, gmpe_lt))
+        for trt in by_trt
+    }
+    n_full = sum(1 for nodes in per_trt_nodes.values()
+                 if len(set(nodes)) == 5)
+    logger.info(
+        f"  5-GMPE: full sigma_mu 5-node quadrature on {n_full}/"
+        f"{len(per_trt_nodes)} TRTs (others degrade to <=3 distinct nodes)"
+    )
+
+    acc = {imt: np.zeros(len(imtls[imt])) for imt in imtls}
+    for k, w_k in enumerate(_GH5_WEIGHTS):
+        gmpe_map = {trt: nodes[k] for trt, nodes in per_trt_nodes.items()}
+        result = _run_gmpe_branch_with_retry(by_trt, site_col, imtls,
+                                             gmpe_map, region_cfg)
+        for imt in imtls:
+            acc[imt] += w_k * result[imt]
+        logger.info(f"  5-GMPE call {k+1}/5 weight={w_k:.4f}")
+    return acc
+
+
 # ── Hazard level interpolator ─────────────────────────────────────────────────
 def hazard_to_level(annual_exc, return_period, levels=None):
     """
@@ -1093,6 +1202,7 @@ def _disaggregate(site_lat, site_lon, vs30, target_imt_str, target_level,
         z1pt0        = _sp.z1pt0,
         z2pt5        = _sp.z2pt5,
         region       = _sp.region,
+        xvf          = _sp.xvf,   # required by the ESHM20 BC Hydro GMMs (see run_fast)
     )])
 
     imtls_dis   = {target_imt_str: np.array([target_level])}
@@ -1244,7 +1354,7 @@ def _disaggregate(site_lat, site_lon, vs30, target_imt_str, target_level,
 # ── GMPE mean & sigma at all SA periods ──────────────────────────────────────
 def _gmpe_mean_sigma_all_periods(M, R, vs30, periods=None,
                                  trt="Active Shallow Crust",
-                                 region_cfg=None):
+                                 region_cfg=None, xvf=150.0, region=0):
     """
     Evaluate the central GMPE branch for the given TRT at a single (M, R, vs30)
     scenario and return ln-mean and total ln-sigma for every spectral period + PGA.
@@ -1272,13 +1382,18 @@ def _gmpe_mean_sigma_all_periods(M, R, vs30, periods=None,
     imtls_sc = {str(im): np.array([0.01]) for im in all_imts}
 
     site_lon_sc = min(R / 111.2, 170.0)
+    # xvf: the site's distance to the volcanic front (ESHM20 site model);
+    # 150 km, the site-model default, means no back-arc term.
+    # region: the site's KothaEtAl2020ESHM20 attenuation region (ESHM20 site
+    # model), as in the hazard calculation; 0 = generic default.
     site_col_sc = SiteCollection([Site(
         location     = Point(site_lon_sc, 0.0),
         vs30         = float(vs30),
         vs30measured = True,
         z1pt0        = 50.0,
         z2pt5        = 1.0,
-        region       = 0,
+        region       = int(region),
+        xvf          = float(xvf),
     )])
 
     _gmpe_lt  = get_gmpe_lt(region_cfg or get_region_config(0.0, 0.0))
@@ -1395,9 +1510,11 @@ def compute_cms(site_lat, site_lon, vs30, T_star, return_period,
     # Step 4: GMPE μ / σ at the mean scenario
     dominant_trt = disagg.get("dominant_trt", "Active Shallow Crust")
     _region_cfg  = get_region_config(site_lat, site_lon)
+    _sp_cms      = get_site_params(site_lat, site_lon)
     mu_ln, sig_ln = _gmpe_mean_sigma_all_periods(
         M_star, R_star, vs30, periods=SA_PERIODS,
         trt=dominant_trt, region_cfg=_region_cfg,
+        xvf=_sp_cms.xvf, region=_sp_cms.region,
     )
 
     # Step 5: back-calculate ε*(T*)
@@ -1482,7 +1599,7 @@ def compute_cms(site_lat, site_lon, vs30, T_star, return_period,
 def run_fast(site_lat, site_lon, vs30=VS30_BEDROCK, imts=("PGA",),
              progress_fn=None, n_asm=None, n_fsm=None, gmpe_mode=None,
              gmpe_override=None):
-    """Low-latency PSHA — top LT branches + central GMPE per TRT.
+    """Low-latency PSHA — top LT branches + GMPE branches per TRT (gmpe_mode).
 
     Loads the top-n_asm (default FAST_N_ASM=3) ASM and top-n_fsm (default
     FAST_N_FSM=2) logic-tree branches by weight. Each family is rescaled so
@@ -1491,15 +1608,16 @@ def run_fast(site_lat, site_lon, vs30=VS30_BEDROCK, imts=("PGA",),
 
     area_disc=20 km (vs the 10 km configured for the official ESHM20 run).
     GMPE selection (gmpe_mode argument or FAST_GMPE_MODE constant):
-      "1" — central (highest-weight) branch per TRT (default)
-      "3" — 3-branch Gauss-Hermite weighted mean per TRT
+      "1" — central (highest-weight) branch per TRT
+      "3" — 3-branch Gauss-Hermite weighted mean per TRT (default)
+      "5" — full 5-point Gauss-Hermite mean on the sigma_mu axis
 
     Parameters
     ----------
     n_asm, n_fsm : int | None
         Override FAST_N_ASM / FAST_N_FSM for this call only.
     gmpe_mode : str | None
-        Override FAST_GMPE_MODE for this call only ("1" or "3").
+        Override FAST_GMPE_MODE for this call only ("1", "3" or "5").
     gmpe_override : dict | str | Path | None
         User-supplied GMPE logic tree that replaces the ESHM20 default.
         Accepts a dict {trt: [(gsim_str, weight), ...]}, a path to an
@@ -1535,6 +1653,15 @@ def run_fast(site_lat, site_lon, vs30=VS30_BEDROCK, imts=("PGA",),
     #     The cities for which the Vrancea source is the dominant
     #     hazard contributor (Bucharest, Chisinau) sit in the fore-arc,
     #     so 0 is the right default at the European reference panel.
+    #
+    # xvf (km, distance to the volcanic front; ESHM20 site model) is required
+    # by the ESHM20 BC Hydro GMMs (BCHydroESHM20SInter/SSlab, used for
+    # Subduction Interface, Subduction Inslab and Non-Subduction Deep). Their
+    # faba_taper_model="SFunc" (a=-100, b=100) scales the back-arc term by
+    # SFunc(-xvf). If xvf is missing from the site collection, OpenQuake uses
+    # 0, which applies half the back-arc attenuation everywhere (Vrancea hazard
+    # ~0.5-0.6x the full-tree value). The `backarc` flag above is ignored by
+    # these GMMs once a taper model is set.
     site_col = SiteCollection([Site(
         location     = Point(site_lon, site_lat),
         vs30         = float(vs30),
@@ -1542,6 +1669,7 @@ def run_fast(site_lat, site_lon, vs30=VS30_BEDROCK, imts=("PGA",),
         z1pt0        = _sp.z1pt0,
         z2pt5        = _sp.z2pt5,
         region       = _sp.region,
+        xvf          = _sp.xvf,
         f0           = 15.0,
         backarc      = 0,
     )])
@@ -1591,7 +1719,9 @@ def run_fast(site_lat, site_lon, vs30=VS30_BEDROCK, imts=("PGA",),
     _log_sources_diag(by_trt, n_used, n_total, source_branches, "fast", gmpe_lt)
 
     effective_gmpe_mode = str(gmpe_mode if gmpe_mode is not None else FAST_GMPE_MODE)
-    if effective_gmpe_mode == "3":
+    if effective_gmpe_mode == "5":
+        acc = _run_five_gmpe_variant(by_trt, site_col, imtls, gmpe_lt, region_cfg)
+    elif effective_gmpe_mode == "3":
         acc = _run_three_gmpe_variant(by_trt, site_col, imtls, gmpe_lt, region_cfg)
     else:
         combined_gmpe_map = _central_gmpe_per_trt(by_trt, gmpe_lt)

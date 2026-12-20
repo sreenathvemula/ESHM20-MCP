@@ -77,6 +77,7 @@ WONG = {"black": "#000000", "orange": "#E69F00", "sky": "#56B4E9",
 
 CITY_COLOR = {
     "Istanbul": WONG["vermillion"], "Athens": WONG["blue"],
+    "Izmir": WONG["blue"],
     "Vienna": WONG["green"], "Bucharest": WONG["purple"],
     "Oslo": WONG["sky"], "Chisinau": WONG["orange"],
     "Reykjavik": WONG["black"],
@@ -481,7 +482,7 @@ def fig2_user_journeys():
              "OpenQuake + ESHM20 sources: 347 logic-tree branches evaluated",
              C["l5"], C["l5e"]),
         ],
-        "PGA(475 yr) = 0.36 g on rock,  0.52 g at the surface (amplification ×1.4)\n"
+        "PGA(475 yr) = 0.40 g on rock,  0.57 g at the surface (amplification ×1.45)\n"
         "+ hazard-curve plot (inline and on disk) + entry in the session report\n"
         "+ provenance: source branches, GMM labels, V$_{S30}$ source",
         "(a)",
@@ -489,7 +490,7 @@ def fig2_user_journeys():
     journey(
         axes[1],
         "“And what is the average annual loss for an unreinforced\n"
-        "masonry house in Istanbul?”",
+        "masonry house in Naples?”",
         [
             ("1 · Request checking",
              "building type and loss type recognised ✓",
@@ -499,17 +500,17 @@ def fig2_user_journeys():
              "fragility uses SA(0.3 s); replacement cost from ESRM20 exposure",
              C["l2"], C["l2e"]),
             ("3 · Hazard kernel",
-             "needs the hazard curve at the soil of the site (342 m s$^{-1}$)",
+             "needs the hazard curve at the soil of the site (157 m s$^{-1}$)",
              C["l3"], C["l3e"]),
             ("4 · Memory",
-             "hazard already computed for question (a) → cache hit, < 1 s",
+             "Naples hazard already cached from the panel run → cache hit, < 1 s",
              C["l4"], C["l4e"]),
             ("5 · Validated computation",
              "ESRM20 vulnerability convolved with the hazard curve (Eq. 5)",
              C["l5"], C["l5e"]),
         ],
-        "Average annual loss ≈ 0.47 % of the replacement value per year\n"
-        "(SA(0.3 s) at the surface = 1.22 g at 475 yr)\n"
+        "Average annual loss ≈ 0.17 % of the replacement value per year\n"
+        "(SA(0.3 s) at the surface = 0.81 g at 475 yr; 3-branch GMM mean)\n"
         "+ damage-state probabilities + loss-by-return-period plot + report entry",
         "(b)",
     )
@@ -607,6 +608,7 @@ F4_CITIES = ["Istanbul", "Athens", "Vienna", "Bucharest", "Oslo"]
 
 def fig4_hazard_curves():
     srv = _load(REV / "curves_default.json")
+    srv3 = _load(REV / "curves_default_gmpe3.json")   # 3-branch GMM mean
     ref = _load(REV / "efehr_curves.json")
 
     def poe(rates):
@@ -616,12 +618,16 @@ def fig4_hazard_curves():
     fig, ax = plt.subplots(figsize=(7.2, 5.4))
     for city in F4_CITIES:
         col = CITY_COLOR[city]
+        r = ref[city]
+        ax.loglog(r["levels_g"], poe(r["annual_rates"]), color=col, lw=3.2,
+                  alpha=0.55, solid_capstyle="round")        # EFEHR: thick
+        s3 = srv3[city]
+        ax.loglog(s3["pga_levels_g"], poe(s3["pga_annual_rates"]), color=col,
+                  lw=1.7, ls=(0, (5, 2)))                     # 3-branch: dashed
         s = srv[city]
         ax.loglog(s["pga_levels_g"], poe(s["pga_annual_rates"]), color=col,
-                  lw=1.8, label=city)
-        r = ref[city]
-        ax.loglog(r["levels_g"], poe(r["annual_rates"]), color=col, lw=1.6,
-                  ls=":")
+                  lw=1.2, ls=(0, (4, 2)), marker="o", ms=3.4, markevery=11,
+                  markerfacecolor="white", markeredgewidth=0.8)  # central: dashed+marker
     for rp, lbl in ((475.0, "475-yr return period"), (2475.0, "2,475-yr")):
         y = 1.0 - math.exp(-1.0 / rp)
         ax.axhline(y, color="#777777", lw=0.9, ls="--")
@@ -636,12 +642,16 @@ def fig4_hazard_curves():
     from matplotlib.lines import Line2D
     cities_h = [Line2D([], [], color=CITY_COLOR[c], lw=1.8, label=c)
                 for c in F4_CITIES]
-    styles_h = [Line2D([], [], color="#444444", lw=1.8,
-                       label="This framework"),
-                Line2D([], [], color="#444444", lw=1.6, ls=":",
-                       label="EFEHR full logic tree")]
+    styles_h = [Line2D([], [], color="#666666", lw=3.2, alpha=0.55,
+                       label="EFEHR full logic tree"),
+                Line2D([], [], color="#444444", lw=1.7, ls=(0, (5, 2)),
+                       label="This framework (3-branch GMM mean)"),
+                Line2D([], [], color="#444444", lw=1.2, ls=(0, (4, 2)),
+                       marker="o", ms=4, markerfacecolor="white",
+                       markeredgewidth=0.8,
+                       label="This framework (central branch)")]
     leg1 = ax.legend(handles=cities_h, loc="lower left",
-                     bbox_to_anchor=(0.0, 0.10), frameon=False, fontsize=9,
+                     bbox_to_anchor=(0.0, 0.34), frameon=False, fontsize=9,
                      title="City", title_fontsize=9)
     ax.add_artist(leg1)
     ax.legend(handles=styles_h, loc="lower left", bbox_to_anchor=(0.0, 0.0),
@@ -654,7 +664,9 @@ def fig4_hazard_curves():
 # =====================================================================
 def fig5_uhs():
     srv = _load(REV / "curves_default.json")
+    srv3 = _load(REV / "curves_default_gmpe3.json")    # 3-branch rock UHS
     surf = _load(REV / "surface_uhs.json")
+    surf3 = _load(REV / "surface_uhs_gmpe3.json")      # 3-branch surface UHS
     ref = _load(VAL / "psa_share_475_2475.json")
 
     def uhs_arrays(d):
@@ -666,18 +678,25 @@ def fig5_uhs():
     fig, axes = plt.subplots(1, 2, figsize=(11.6, 4.8), sharey=True)
     for city in F4_CITIES:
         col = CITY_COLOR[city]
-        Tb, Vb = uhs_arrays(srv[city]["uhs_sa_g"]["475"])
-        axes[0].loglog(np.maximum(Tb, 0.03), Vb, color=col, lw=1.8, label=city)
         rT = np.array(ref[city]["psa"]["475"]["periods_s"])
         rV = np.array(ref[city]["psa"]["475"]["sa_g"])
-        axes[0].loglog(np.maximum(rT, 0.03), rV, color=col, lw=1.6, ls=":")
-        Ts_, Vs_ = uhs_arrays(surf[city]["uhs_475_sa_g"])
-        axes[1].loglog(np.maximum(Ts_, 0.03), Vs_, color=col, lw=1.8,
+        axes[0].loglog(np.maximum(rT, 0.03), rV, color=col, lw=3.2, alpha=0.55,
+                       solid_capstyle="round")                  # EFEHR: thick
+        Tb3, Vb3 = uhs_arrays(srv3[city]["uhs_sa_g"]["475"])
+        axes[0].loglog(np.maximum(Tb3, 0.03), Vb3, color=col, lw=1.7,
+                       ls=(0, (5, 2)))                           # 3-branch: dashed
+        Tb, Vb = uhs_arrays(srv[city]["uhs_sa_g"]["475"])
+        axes[0].loglog(np.maximum(Tb, 0.03), Vb, color=col, lw=1.2, ls=(0, (4, 2)),
+                       marker="o", ms=3.4, markevery=2, markerfacecolor="white",
+                       markeredgewidth=0.8)                      # central: dashed+marker
+        # surface: single 3-branch-mean line per city (bedrock is on panel a)
+        Ts3, Vs3 = uhs_arrays(surf3[city]["uhs_475_sa_g"])
+        axes[1].loglog(np.maximum(Ts3, 0.03), Vs3, color=col, lw=1.8, ls=(0, (5, 2)),
                        label=f"{city} ({surf[city]['vs30']:.0f} m/s)")
 
     axes[0].set_title("(a) Bedrock, V$_{S30}$ = 800 m s$^{-1}$", fontsize=11)
-    axes[1].set_title("(b) Surface, site V$_{S30}$ from the global proxy",
-                      fontsize=11)
+    axes[1].set_title("(b) Surface (3-branch mean) at each city's proxy "
+                      "V$_{S30}$", fontsize=11)
     for ax in axes:
         ax.set_xlabel("Period (s)")
         ax.set_xlim(0.03, 5.2)
@@ -691,17 +710,21 @@ def fig5_uhs():
     from matplotlib.lines import Line2D
     cities_h = [Line2D([], [], color=CITY_COLOR[c], lw=1.8, label=c)
                 for c in F4_CITIES]
-    styles_h = [Line2D([], [], color="#444444", lw=1.8,
-                       label="This framework"),
-                Line2D([], [], color="#444444", lw=1.6, ls=":",
-                       label="EFEHR reference")]
+    styles_h = [Line2D([], [], color="#666666", lw=3.2, alpha=0.55,
+                       label="EFEHR reference"),
+                Line2D([], [], color="#444444", lw=1.7, ls=(0, (5, 2)),
+                       label="This framework (3-branch GMM mean)"),
+                Line2D([], [], color="#444444", lw=1.2, ls=(0, (4, 2)),
+                       marker="o", ms=4, markerfacecolor="white",
+                       markeredgewidth=0.8,
+                       label="This framework (central branch)")]
     leg1 = axes[0].legend(handles=cities_h, loc="lower left",
-                          bbox_to_anchor=(0.0, 0.175), frameon=False,
+                          bbox_to_anchor=(0.0, 0.36), frameon=False,
                           fontsize=9)
     axes[0].add_artist(leg1)
     axes[0].legend(handles=styles_h, loc="lower left",
                    bbox_to_anchor=(0.0, 0.0), frameon=False, fontsize=9)
-    axes[1].legend(frameon=False, fontsize=9, loc="lower left")
+    axes[1].legend(frameon=False, fontsize=8.5, loc="lower left")
     fig.tight_layout()
     return _save(fig, "fig5_uhs.png")
 
@@ -710,71 +733,69 @@ def fig5_uhs():
 # Figure 6 — custom-GMM hazard curves
 # =====================================================================
 def fig6_customgmm():
-    srv = _load(REV / "curves_default.json")
+    srv = _load(REV / "curves_default_gmpe3.json")   # gmpe3 default baseline
     ref = _load(REV / "efehr_curves.json")
-    sbr_p = REV / "curves_custom_sbr.json"
-    man_p = REV / "curves_custom_manea.json"
-    if not (sbr_p.exists() and man_p.exists()):
+    interp_p = REV / "curves_custom_interp_fig6.json"
+    man_p = REV / "curves_custom_manea_gmpe3.json"
+    if not (interp_p.exists() and man_p.exists()):
         print("[skip] fig6 — custom-GMM curve JSONs not ready yet")
         return None
-    sbr = _load(sbr_p)
+    interp = _load(interp_p)
     man = _load(man_p)
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.6, 4.8), sharey=True)
+    # One axes, two demonstration sites. The framework lets a user swap the
+    # ESHM20 backbone for an arbitrary external GMM and re-run the full PSHA:
+    #   Istanbul  -> a custom CRUSTAL GMM (interpretable ML model)
+    #   Bucharest -> a custom DEEP intermediate-depth Vrancea GMM (Manea et al.)
+    # Each city shows the EFEHR full-tree band, the ESHM20-default curve
+    # (dotted) and the custom-GMM curve (solid) in the same colour.
+    custom = {"Istanbul": interp["Istanbul"], "Bucharest": man["Bucharest"]}
+    cities = ["Istanbul", "Bucharest"]
+
+    fig, ax = plt.subplots(figsize=(6.6, 5.1))
 
     def poe(rates):
         return 1.0 - np.exp(-np.asarray(rates, dtype=float))
 
-    def panel(ax, cities, custom, custom_label):
-        for city in cities:
-            col = CITY_COLOR[city]
-            r = ref[city]
-            # EFEHR full tree: wide translucent band — unmistakably
-            # different from the dotted default and solid substituted lines
-            ax.loglog(r["levels_g"], poe(r["annual_rates"]), color=col,
-                      lw=4.5, alpha=0.30, solid_capstyle="round")
-            s = srv[city]
-            ax.loglog(s["pga_levels_g"], poe(s["pga_annual_rates"]),
-                      color=col, lw=1.6, ls=":")
-            cdat = custom.get(city)
-            if cdat:
-                ax.loglog(cdat["pga_levels_g"],
-                          poe(cdat["pga_annual_rates"]),
-                          color=col, lw=2.0, label=city)
-        ax.axhline(1.0 - math.exp(-1 / 475.0), color="#777777", lw=0.9,
-                   ls="--")
-        ax.set_xlim(5e-3, 2.0)
-        ax.set_ylim(1e-5, 0.3)
-        ax.set_xlabel("Peak ground acceleration (g)")
-        ax.grid(which="both", linestyle=":", alpha=0.45)
-        ax.set_axisbelow(True)
-        from matplotlib.lines import Line2D
-        cities_h = [Line2D([], [], color=CITY_COLOR[c], lw=2.0, label=c)
-                    for c in cities]
-        styles_h = [
-            Line2D([], [], color="#444444", lw=4.5, alpha=0.30,
-                   label="EFEHR full tree"),
-            Line2D([], [], color="#444444", lw=1.6, ls=":",
-                   label="This framework, ESHM20 GMMs"),
-            Line2D([], [], color="#444444", lw=2.0, label=custom_label)]
-        leg1 = ax.legend(handles=cities_h, loc="lower left",
-                         bbox_to_anchor=(0.0, 0.255), frameon=False,
-                         fontsize=9, title="City", title_fontsize=9)
-        ax.add_artist(leg1)
-        ax.legend(handles=styles_h, loc="lower left",
-                  bbox_to_anchor=(0.0, 0.0), frameon=False, fontsize=9)
+    for city in cities:
+        col = CITY_COLOR[city]
+        r = ref[city]
+        ax.loglog(r["levels_g"], poe(r["annual_rates"]), color=col,
+                  lw=4.5, alpha=0.30, solid_capstyle="round")
+        s = srv[city]
+        ax.loglog(s["pga_levels_g"], poe(s["pga_annual_rates"]),
+                  color=col, lw=1.6, ls=":")
+        c = custom[city]
+        ax.loglog(c["pga_levels_g"], poe(c["pga_annual_rates"]),
+                  color=col, lw=2.0)
 
-    panel(axes[0], ["Istanbul", "Athens"], sbr,
-          "Sreenath et al. (2023) substituted")
-    axes[0].set_title("(a) Shallow-crustal sites — ML-ensemble GMM "
-                      "substitution", fontsize=11)
-    axes[0].set_ylabel("Annual probability of exceedance")
-    axes[0].text(1 / 160, 1 / 475 * 1.25, "475-yr", fontsize=8.5,
-                 color="#555555")
-    panel(axes[1], ["Bucharest", "Chisinau"], man,
-          "Manea et al. (2022) substituted")
-    axes[1].set_title("(b) Vrancea-dominated sites — regional deep-seismicity "
-                      "GMM", fontsize=11)
+    ax.axhline(1.0 - math.exp(-1 / 475.0), color="#777777", lw=0.9, ls="--")
+    ax.text(1 / 150, 1 / 475 * 1.3, "475-yr", fontsize=8.5, color="#555555")
+    ax.set_xlim(5e-3, 2.0)
+    ax.set_ylim(1e-5, 0.3)
+    ax.set_xlabel("Peak ground acceleration (g)")
+    ax.set_ylabel("Annual probability of exceedance")
+    ax.grid(which="both", linestyle=":", alpha=0.45)
+    ax.set_axisbelow(True)
+
+    from matplotlib.lines import Line2D
+    cities_h = [
+        Line2D([], [], color=CITY_COLOR["Istanbul"], lw=2.4,
+               label="Istanbul — custom crustal GMM"),
+        Line2D([], [], color=CITY_COLOR["Bucharest"], lw=2.4,
+               label="Bucharest — custom deep-Vrancea GMM")]
+    styles_h = [
+        Line2D([], [], color="#444444", lw=4.5, alpha=0.30,
+               label="EFEHR full tree"),
+        Line2D([], [], color="#444444", lw=1.6, ls=":",
+               label="This framework, ESHM20 default GMMs"),
+        Line2D([], [], color="#444444", lw=2.0,
+               label="This framework, custom GMM substituted")]
+    leg1 = ax.legend(handles=cities_h, loc="lower left",
+                     bbox_to_anchor=(0.0, 0.155), frameon=False, fontsize=8.5)
+    ax.add_artist(leg1)
+    ax.legend(handles=styles_h, loc="lower left",
+              bbox_to_anchor=(0.0, 0.0), frameon=False, fontsize=8.5)
     fig.tight_layout()
     return _save(fig, "fig6_customgmm_curves.png")
 
@@ -783,7 +804,7 @@ def fig6_customgmm():
 # Figure 7 — 2x2: disaggregation panels + CMS overlay
 # =====================================================================
 def fig7_disagg_cms():
-    ex = _load(VAL / "eshm20_10cities_extras_paper.json")
+    ex = _load(VAL / "eshm20_10cities_extras_gmpe3.json")
     block = ex["block_b_record_selection"]
 
     fig, axes = plt.subplots(2, 2, figsize=(10.4, 8.0))
@@ -888,8 +909,8 @@ def fig8_aal_map():
     # Panel (a): the mid-rise reinforced-concrete class (paper default).
     # Panel (b): the low-rise unreinforced-masonry counterpart at the same
     # cities — same cached hazard, different vulnerability function.
-    rc_rows = _load_aal_rows([REV / f"aal_region_{s}.json" for s in (0, 1, 2)])
-    mur_rows = _load_aal_rows([REV / "aal_region_masonry_unreinf.json"])
+    rc_rows = _load_aal_rows([REV / f"aal_region_{s}_gmpe3.json" for s in (0, 1, 2)])
+    mur_rows = _load_aal_rows([REV / "aal_region_masonry_unreinf_gmpe3.json"])
     if not rc_rows:
         print("[skip] fig8 — RC AAL results not ready yet")
         return None

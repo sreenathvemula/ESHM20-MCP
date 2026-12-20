@@ -173,8 +173,8 @@ _SITE_PROPS = {
     "n_fsm"        : {"type": "integer", "description": "Top FSM branches to retain (default FAST_N_FSM)."},
     "gmpe_mode"    : {"type": "string",  "enum": ["1", "3", "5"],
                       "description": (
-                          "GMPE selection per TRT: '1' = central branch (default), "
-                          "'3' = 3-branch Gauss-Hermite weighted mean, "
+                          "GMPE selection per TRT: '3' = 3-branch Gauss-Hermite weighted mean (default), "
+                          "'1' = central branch only (fastest), "
                           "'5' = full 5-point Gauss-Hermite mean on the sigma_mu axis "
                           "(restores the outer ±2.857 nodes; slowest).")},
     "gmpe_override": {

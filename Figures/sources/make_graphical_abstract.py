@@ -62,7 +62,7 @@ def _load_real():
     except Exception as e:
         print(f"[ga] UHS fallback ({e})")
     try:
-        st = json.load(open(VAL / "eshm20_10cities.json",
+        st = json.load(open(VAL / "eshm20_10cities_gmpe3.json",
                              encoding="utf-8"))["summary_table"]
         row = next(r for r in st if r.get("city") == "Istanbul")
         IST["pga_rock"] = row["PGA_rock_475_g"]
@@ -129,7 +129,7 @@ def build():
             "ESHM20-MCP  —  natural-language access to validated European "
             "seismic hazard (ESHM20) and risk (ESRM20)",
             fontsize=10.5, color=C["text"], va="center")
-    ax.text(0.970, 0.902, "Vemula · Gatti · Jehel · Cotton  (2026)",
+    ax.text(0.970, 0.902, "Vemula · Jehel · Cotton · Gatti  (2026)",
             fontsize=9.5, color=C["muted"], va="center", ha="right",
             style="italic")
 
@@ -213,7 +213,7 @@ def build():
             f"PGA  {IST['pga_rock']:.2f} g  →  {IST['pga_surf']:.2f} g",
             fontsize=15, weight="bold", color=C["text"], ha="center")
     ax.text(0.831, 0.628,
-            f"rock  →  surface   (× {IST['pga_surf']/IST['pga_rock']:.1f} "
+            f"rock  →  surface   (× {IST['pga_surf']/IST['pga_rock']:.2f} "
             f"site amplification)", fontsize=8.8, color=C["muted"],
             ha="center")
 
@@ -284,7 +284,7 @@ def build():
         ("ESRM20 fragility + exposure", C["l2e"]),
         ("ESM record selection", C["l4e"]),
         ("custom GMMs per TRT", C["l1e"]),
-        ("validated across 73 cities", C["agent_e"]),
+        ("multi-city validation", C["agent_e"]),
     ]
     xs = np.linspace(0.105, 0.965, len(labels))
     for (txt, ec), xc in zip(labels, xs):

@@ -17,7 +17,7 @@ The same 24 tools and the same OpenQuake-backed compute path serve both front-en
 
 The design, validation, and end-to-end demonstration of the server are described in:
 
-> **Vemula, S., Gatti, F., Jehel, P., & Cotton, F. (2026).** *An LLM-Agent Interface for End-to-End Probabilistic Seismic Hazard and Risk Analysis* Manuscript under review.
+> **Vemula, S., Jehel, P., Cotton, F., & Gatti, F. (2026).** *An LLM-Agent Interface for End-to-End Probabilistic Seismic Hazard and Risk Analysis.* Manuscript under review.
 
 Please cite the paper when using this software in academic work.
 
@@ -111,8 +111,9 @@ area_disc = 20 km
 ```
 
 **GMPE selection** (configurable per call):
-- `gmpe_mode="1"` *(default)* — highest-weight (central) GMPE branch per active TRT (1 call)
-- `gmpe_mode="3"` — 3-branch Gauss-Hermite weighted mean per TRT (3 calls, more accurate)
+- `gmpe_mode="3"` *(default, as in the paper)* — 3-branch Gauss-Hermite weighted mean per TRT (3 calls)
+- `gmpe_mode="1"` — highest-weight (central) GMPE branch per active TRT (1 call, fastest)
+- `gmpe_mode="5"` — 5-point Gauss-Hermite mean on the sigma_mu axis (5 calls; restores the outer ±2.857 nodes)
 - `gmpe_override=…` — **user-supplied GMM** that fully replaces the ESHM20 default for one or more TRTs (see [Custom GMM per TRT](#custom-gmm-per-trt))
 
 **Why not a "full" mode?**  
@@ -512,7 +513,7 @@ All files are cached locally at `~/.eshm20_cache` after first download.
 
 ## References
 
-1. Vemula S, Gatti F, Jehel P, Cotton F (2026). *Agentic Probabilistic Seismic Hazard and Risk Analysis.* Manuscript under review.
+1. Vemula S, Jehel P, Cotton F, Gatti F (2026). *An LLM-Agent Interface for End-to-End Probabilistic Seismic Hazard and Risk Analysis.* Manuscript under review.
 2. Danciu L et al. (2021). *The 2020 European Seismic Hazard Model.* EFEHR Technical Report 001. https://doi.org/10.12686/a15
 3. Crowley H et al. (2021). *European Seismic Risk Model (ESRM20).* EFEHR Technical Report 002. DOI: 10.7414/EUC-EFEHR-TR002-ESRM20
 4. Kotha SR et al. (2020). A regionally-adaptable ground-motion model for shallow crustal earthquakes in Europe. *Bull. Earthquake Eng.*

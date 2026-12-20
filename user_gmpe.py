@@ -373,16 +373,25 @@ def _build_oq_gmpe(user_gmm: UserGMM):
         depths = (np.asarray(ctx.hypo_depth, dtype=float)
                   if "hypo_depth" in ctx.dtype.names else None)
         n_ctx = len(mags)
+        # Vectorised fast-path: if the UserGMM exposes predict_vec(arrays...),
+        # evaluate the whole context in one batched call instead of looping
+        # scalar (which is fatally slow for torch/ONNX models).
+        vec = getattr(self._user_gmm, "predict_vec", None)
         for i, imt in enumerate(imts):
             T = 0.0 if "PGA" in str(imt) else float(imt.period)
-            for j in range(n_ctx):
-                mu, sg = self._user_gmm.predict_lnSa(
-                    float(mags[j]), float(rjbs[j]),
-                    float(rrups[j]), float(vs30s[j]), T,
-                    hypo_depth=(float(depths[j]) if depths is not None else None),
-                )
-                mean[i, j] = mu
-                sig[i, j]  = sg
+            if vec is not None:
+                mu, sg = vec(mags, rjbs, rrups, vs30s, T, hypo_depth=depths)
+                mean[i, :] = mu
+                sig[i, :]  = sg
+            else:
+                for j in range(n_ctx):
+                    mu, sg = self._user_gmm.predict_lnSa(
+                        float(mags[j]), float(rjbs[j]),
+                        float(rrups[j]), float(vs30s[j]), T,
+                        hypo_depth=(float(depths[j]) if depths is not None else None),
+                    )
+                    mean[i, j] = mu
+                    sig[i, j]  = sg
         tau[:] = 0.0
         phi[:] = sig
 

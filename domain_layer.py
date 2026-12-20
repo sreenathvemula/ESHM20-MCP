@@ -518,12 +518,13 @@ class DesignSpectrumWorkflow:
                     if site_spec.get("n_used", 0) > 0 else "0/0"
                 ),
                 "distance_screening": (
-                    "Active Shallow Crust / Stable Crust ≤ 300–400 km  |  "
-                    "Subduction / Deep ≤ 500 km  |  Volcanic ≤ 150 km"
+                    "per-TRT ESHM20 maximum distances (main region: Shallow 200 | "
+                    "Craton 400 | Interface 250 | Inslab 300 | Deep 500 | Volcanic 50 km)"
                 ),
                 "logic_tree_mode": (
                     "fast — top-N_ASM ASM + top-N_FSM FSM LT branches "
-                    "(rescaled to 0.5 each) + central GMPE per TRT"
+                    "(rescaled to 0.5 each) + GMPE per TRT by gmpe_mode "
+                    "('3' default: 3-branch Gauss-Hermite mean)"
                 ),
             },
             "from_cache"           : site_spec["from_cache"],
@@ -869,12 +870,13 @@ class RiskWorkflow:
                     if hc_result.n_used > 0 else "0/0"
                 ),
                 "distance_screening": (
-                    "Active Shallow Crust / Stable Crust ≤ 300-400 km  |  "
-                    "Subduction / Deep ≤ 500 km  |  Volcanic ≤ 150 km"
+                    "per-TRT ESHM20 maximum distances (main region: Shallow 200 | "
+                    "Craton 400 | Interface 250 | Inslab 300 | Deep 500 | Volcanic 50 km)"
                 ),
                 "logic_tree_mode": (
                     "fast — top-N_ASM ASM + top-N_FSM FSM LT branches "
-                    "(rescaled to 0.5 each) + central GMPE per TRT"
+                    "(rescaled to 0.5 each) + GMPE per TRT by gmpe_mode "
+                    "('3' default: 3-branch Gauss-Hermite mean)"
                 ),
             },
             "from_cache"            : hc_result.from_cache,

@@ -357,7 +357,9 @@ def assess_city(city: str, country: str, lat: float, lon: float,
     try:
         n_occ = None
         if result.get("exposure") and isinstance(result["exposure"], dict):
-            n_occ = result["exposure"].get("avg_occupants_per_building")
+            agg = result["exposure"].get("aggregated_totals", {})
+            nb = agg.get("buildings") or 0
+            n_occ = (agg.get("occupants_total") / nb) if nb else None
         risk_occ = compute_risk_from_hazard(
             hc_surf, taxonomy,
             replacement_cost=repl_cost,
@@ -430,7 +432,7 @@ def build_table_row(res: dict) -> dict:
         "CMS_modal_R_km":            _g("cms_475yr", "disaggregation", "mode_R_km"),
         "CMS_modal_eps":             _g("cms_475yr", "disaggregation", "mode_epsilon"),
         # Exposure
-        "exposure_bldg_count":       _g("exposure", "total_buildings"),
+        "exposure_bldg_count":       _g("exposure", "aggregated_totals", "buildings"),
         "exposure_total_cost_EUR":   _g("replacement_cost", "per_building_eur"),
         # Fragility
         "fragility_imt":             _g("fragility", "imt"),

@@ -326,8 +326,15 @@ class HazardKernel:
         cache_knobs = {
             "n_asm"        : n_asm,
             "n_fsm"        : n_fsm,
-            "gmpe_mode"    : str(gmpe_mode) if gmpe_mode is not None else None,
+            # Effective mode, so curves cached under an earlier default
+            # ("1" before 2026-12-20) are not served for the new default ("3").
+            "gmpe_mode"    : str(gmpe_mode if gmpe_mode is not None
+                                 else __import__("psha_engine").FAST_GMPE_MODE),
             "gmpe_override": gmpe_override_digest,
+            # Site-parameter revision: "xvf" = sites carry the ESHM20 xvf
+            # (2026-12-20 fix). Keeps curves cached before the fix, computed
+            # with xvf missing (= 0), from being served again.
+            "site_rev"     : "xvf",
         }
 
         if use_cache:

@@ -71,7 +71,7 @@ def _find_val_json() -> Path | None:
             candidate_dirs.append(Path(val))
 
     for directory in candidate_dirs:
-        matches = sorted(directory.glob("psa_val_fast_nasm3_nfsm2_gmpe1*.json"))
+        matches = sorted(directory.glob("psa_val_fast_nasm3_nfsm2_gmpe3*.json"))
         if matches:
             return matches[0]
 
@@ -152,6 +152,21 @@ MAE_CMAP = LinearSegmentedColormap.from_list("mae_cmap", [
     (0.60, "#f5c518"), (0.78, "#e86e2a"), (1.00, "#b01c2e"),
 ], N=256)
 VMIN, VMAX = 0.0, 0.60
+
+# Actual-PGA maps: 4 log-spaced hazard categories (exact values are in the
+# city labels, so a coarse low->very-high colouring is the right encoding;
+# a linear 0-0.6 g scale clipped the high return-period values).
+PGA_CATS = [
+    (0.10, "#2b9b4b", "low  (< 0.1 g)"),
+    (0.30, "#f4c318", "moderate  (0.1–0.3 g)"),
+    (0.60, "#e8702a", "high  (0.3–0.6 g)"),
+    (float("inf"), "#b01c2e", "very high  (> 0.6 g)"),
+]
+def _pga_cat_color(v: float) -> str:
+    for hi, col, _ in PGA_CATS:
+        if v < hi:
+            return col
+    return PGA_CATS[-1][1]
 
 
 #  Drawing primitives 
@@ -416,7 +431,7 @@ def make_mae_validation(out_name: str = "figure_s2_mae_validation_maps.png") -> 
     norm = Normalize(vmin=VMIN, vmax=VMAX)
     # Cities are highlighted per panel when MAE(ln) > 0.20 (data-driven);
     # offsets keep the value labels from colliding (esp. the Balkan cluster).
-    MAE_HIGHLIGHT = 0.25
+    MAE_HIGHLIGHT = 0.20
     OUTLIER_OFFSETS = {
         "Chisinau":  (+0.7, +0.9),
         "Bucharest": (+0.7, -1.1),
@@ -429,6 +444,7 @@ def make_mae_validation(out_name: str = "figure_s2_mae_validation_maps.png") -> 
         "Athens":    (+0.7, -1.0),
         "Vlore":     (-1.0, -0.9),
         "Reykjavik": (+0.8, -0.6),
+        "Limassol":  (+0.6, -1.0),
     }
 
     # Two side-by-side Europe panels with the same modest gap that
@@ -624,7 +640,11 @@ def make_pga_map(out_name: str = "fig_pga_map.png",
                         top=1 - TOP_STRIP / FIG_H,
                         bottom=BOTTOM_STRIP / FIG_H)
 
-    norm = Normalize(vmin=vmin, vmax=vmax)
+    from matplotlib.colors import LogNorm
+    allv = [v for _, _, _, p4, p2 in rows for v in (p4, p2) if v > 0]
+    vmin, vmax = min(allv), max(allv)
+    norm = LogNorm(vmin=vmin, vmax=vmax, clip=True)
+    cmap = plt.get_cmap("RdYlGn_r")     # low PGA -> green, high PGA -> red
     LABEL_OFFSETS = {
         "Bucharest": (+0.7, -1.1), "Chisinau":  (+0.7, +0.9),
         "Istanbul":  (+0.8, +0.5), "Athens":    (+0.7, -0.9),
@@ -669,7 +689,7 @@ def make_pga_map(out_name: str = "fig_pga_map.png",
 
         for city, lon, lat, p475, p2475 in rows:
             val = p475 if idx == 3 else p2475
-            color = PGA_CMAP(norm(val))
+            color = cmap(norm(val))
             ax.scatter(lon, lat, s=42, color=color,
                        edgecolor="#333333", linewidth=0.4,
                        zorder=8, alpha=0.95)
@@ -684,35 +704,20 @@ def make_pga_map(out_name: str = "fig_pga_map.png",
         ax.set_title(title, fontsize=10.5, weight="bold",
                      color=COLORS["text"], pad=6)
 
-    # Shared horizontal colorbar at the bottom
-    cbar_ax = fig.add_axes([0.16, 0.60 * BOTTOM_STRIP / FIG_H, 0.68,
-                            0.10 * BOTTOM_STRIP / FIG_H])
-    sm = ScalarMappable(cmap=PGA_CMAP, norm=norm)
-    sm.set_array([])
-    cbar = fig.colorbar(sm, cax=cbar_ax, orientation="horizontal", extend="max")
-    cbar.set_label("Peak ground acceleration on rock-equivalent reference (g)",
-                   fontsize=10, color=COLORS["text"], labelpad=5)
-    cbar.ax.tick_params(labelsize=8.5, length=4)
-    cbar.set_ticks([0.0, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50, 0.60])
-
-    # Categorical legend below colorbar
-    legend_handles = [
-        mpatches.Patch(fc=PGA_CMAP(norm(0.01)), ec="#44444466", lw=0.5,
-                       label="< 0.05  negligible hazard"),
-        mpatches.Patch(fc=PGA_CMAP(norm(0.10)), ec="#44444466", lw=0.5,
-                       label="0.05–0.15  low"),
-        mpatches.Patch(fc=PGA_CMAP(norm(0.22)), ec="#44444466", lw=0.5,
-                       label="0.15–0.30  moderate"),
-        mpatches.Patch(fc=PGA_CMAP(norm(0.42)), ec="#44444466", lw=0.5,
-                       label="0.30–0.55  high"),
-        mpatches.Patch(fc=PGA_CMAP(norm(0.75)), ec="#44444466", lw=0.5,
-                       label="> 0.55  very high"),
-    ]
-    fig.legend(handles=legend_handles, loc="lower center", ncol=5,
-               bbox_to_anchor=(0.50, 0.08 * BOTTOM_STRIP / FIG_H),
-               fontsize=9.0, framealpha=0.0,
-               handlelength=1.5, handleheight=1.0, handletextpad=0.5,
-               columnspacing=1.8)
+    # Continuous green->red colourbar on a log (ln) PGA scale — the customary
+    # encoding for PGA hazard maps; exact PGA at each labelled city is printed
+    # at its marker.
+    from matplotlib.cm import ScalarMappable
+    from matplotlib.ticker import FuncFormatter
+    sm = ScalarMappable(norm=norm, cmap=cmap); sm.set_array([])
+    cax = fig.add_axes([0.33, 0.115, 0.34, 0.024])
+    cb = fig.colorbar(sm, cax=cax, orientation="horizontal")
+    ticks = [t for t in (0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0) if vmin <= t <= vmax]
+    cb.set_ticks(ticks)
+    cb.ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))
+    cb.ax.tick_params(labelsize=9)
+    cb.set_label("Peak ground acceleration on rock reference (g), log scale",
+                 fontsize=10.5)
 
     # Header removed — figure caption in the manuscript carries the description.
     fig.savefig(out, dpi=DPI, bbox_inches="tight")
@@ -809,7 +814,7 @@ def make_sbr_pga_map(json_path: str | Path,
         ax.tick_params(left=False, bottom=False, labelleft=False, labelbottom=False)
         for city, lon, lat, p475, p2475 in rows:
             val = p475 if idx == 3 else p2475
-            color = PGA_CMAP(norm(val))
+            color = _pga_cat_color(val)
             ax.scatter(lon, lat, s=42, color=color,
                        edgecolor="#333333", linewidth=0.4, zorder=8, alpha=0.95)
             if city in LABEL_CITIES:
@@ -822,28 +827,15 @@ def make_sbr_pga_map(json_path: str | Path,
         ax.set_title(panel_title, fontsize=10.5, weight="bold",
                      color=COLORS["text"], pad=6)
 
-    cbar_ax = fig.add_axes([0.16, 0.60 * BOTTOM_STRIP / FIG_H, 0.68,
-                            0.10 * BOTTOM_STRIP / FIG_H])
-    sm = ScalarMappable(cmap=PGA_CMAP, norm=norm)
-    sm.set_array([])
-    cbar = fig.colorbar(sm, cax=cbar_ax, orientation="horizontal", extend="max")
-    cbar.set_label("Peak ground acceleration on rock-equivalent reference (g)",
-                   fontsize=10, color=COLORS["text"], labelpad=5)
-    cbar.ax.tick_params(labelsize=8.5, length=4)
-    cbar.set_ticks([0.0, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50, 0.60])
-
-    legend_handles = [
-        mpatches.Patch(fc=PGA_CMAP(norm(0.01)), ec="#44444466", lw=0.5, label="< 0.05  negligible"),
-        mpatches.Patch(fc=PGA_CMAP(norm(0.10)), ec="#44444466", lw=0.5, label="0.05–0.15  low"),
-        mpatches.Patch(fc=PGA_CMAP(norm(0.22)), ec="#44444466", lw=0.5, label="0.15–0.30  moderate"),
-        mpatches.Patch(fc=PGA_CMAP(norm(0.42)), ec="#44444466", lw=0.5, label="0.30–0.55  high"),
-        mpatches.Patch(fc=PGA_CMAP(norm(0.75)), ec="#44444466", lw=0.5, label="> 0.55  very high"),
-    ]
-    fig.legend(handles=legend_handles, loc="lower center", ncol=5,
-               bbox_to_anchor=(0.50, 0.08 * BOTTOM_STRIP / FIG_H),
-               fontsize=9.0, framealpha=0.0,
-               handlelength=1.5, handleheight=1.0, handletextpad=0.5,
-               columnspacing=1.8)
+    legend_handles = [mpatches.Patch(fc=col, ec="#33333355", lw=0.6, label=lab)
+                      for _, col, lab in PGA_CATS]
+    fig.legend(handles=legend_handles, loc="lower center", ncol=4,
+               bbox_to_anchor=(0.50, 0.38 * BOTTOM_STRIP / FIG_H),
+               fontsize=9.5, framealpha=0.0,
+               handlelength=1.4, handleheight=1.2, handletextpad=0.5,
+               columnspacing=2.2,
+               title="Peak ground acceleration on rock-equivalent reference (g)",
+               title_fontsize=10.5)
     # Header removed — figure caption in the manuscript carries the description.
     fig.savefig(out, dpi=DPI, bbox_inches="tight")
     plt.close(fig)

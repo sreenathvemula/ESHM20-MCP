@@ -1,6 +1,7 @@
 # config.py — ESHM20 MCP constants, region routing, and fallback GMPE logic trees.
 
 from pathlib import Path
+import os
 import numpy as np
 
 GITLAB_BASE    = "https://gitlab.seismo.ethz.ch"
@@ -162,7 +163,7 @@ COMMON_TAXONOMIES = {
 FAST_TOP_N = 6  # legacy: total top-N LT branches (kept for compatibility)
 FAST_N_ASM = 3  # number of top-weight ASM branches in fast mode
 FAST_N_FSM = 2  # number of top-weight FSM branches in fast mode
-FAST_GMPE_MODE = "1"  # "1" = central GMPE per TRT; "3" = 3-branch Gauss-Hermite weighted mean
+FAST_GMPE_MODE = os.environ.get("ESHM20_GMPE_MODE", "3")  # "3" (default, as in the paper) = 3-branch Gauss-Hermite weighted mean; "1" = central GMPE per TRT; "5" = full 5-point Gauss-Hermite mean on the sigma_mu axis (restores outer +/-2.857 nodes; lowers Vrancea/Craton bias) (env override: ESHM20_GMPE_MODE)
 
 # Reduced GMPE fallback trees.
 # All 5-branch lists use the same Gauss-Hermite marginal weights, derived by

@@ -186,17 +186,20 @@ def _source_model_summary(n_used: int, n_total: int) -> dict:
     lt_desc = (
         "fast_approx_mean — top-3 ASM + top-2 FSM LT branches (rescaled to "
         "sum 0.5 each), shared files at aggregated LT weight, area_disc=20km. "
-        "GMPE axis: central branch per TRT only (~35% of the GMPE-LT weight) — "
-        "this is the central-GMPE hazard, NOT the full GMPE-logic-tree mean; "
-        "pass gmpe_mode='3' for a 3-branch Gauss-Hermite GMPE mean."
+        "GMPE axis (gmpe_mode): '3' (default) = 3-branch Gauss-Hermite mean on "
+        "the sigma_mu axis per TRT, other GMPE dimensions (c3, site, theta6) at "
+        "their central node; '1' = central branch only; '5' = 5-point "
+        "Gauss-Hermite mean (restores the outer sigma_mu nodes). Not the full "
+        "GMPE-logic-tree mean."
     )
     return {
         "unique_sources_used"               : n_used,
         "screened_from_total_branch_entries": n_total,
         "branch_to_unique_ratio"            : ratio,
         "distance_screening"                : (
-            "ASM/FSM ≤ 150 km | SSM ≤ 100 km | "
-            "Deep/Interface ≤ 500 km | Volcanic ≤ 100 km"),
+            "per-TRT ESHM20 maximum distances (main region: Shallow 200 | "
+            "Craton 400 | Interface 250 | Inslab 300 | Deep 500 | Volcanic 50 km; "
+            "other regions use their official INI values)"),
         "logic_tree_mode": lt_desc,
     }
 
@@ -2150,9 +2153,10 @@ def tool_help(args):
             "fast"   : {
                 "description": (
                     "Top-N_ASM ASM + top-N_FSM FSM LT branches (rescaled to 0.5 each), "
-                    "central GMPE per TRT (or 3-branch Gauss-Hermite via gmpe_mode='3'). "
+                    "3-branch Gauss-Hermite GMPE mean per TRT by default (central "
+                    "branch only via gmpe_mode='1', 5-point Gauss-Hermite via gmpe_mode='5'). "
                     "Runtime: 5–60 s warm cache."),
-                "knobs"      : "n_asm (default 3), n_fsm (default 2), gmpe_mode ('1' or '3')",
+                "knobs"      : "n_asm (default 3), n_fsm (default 2), gmpe_mode ('3' default, '1' or '5')",
                 "use_when"   : "All hazard requests in this package use this mode.",
             },
         }

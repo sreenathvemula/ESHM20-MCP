@@ -18,7 +18,10 @@ Site parameters returned:
                            3  Italy  [Iceland uses 3 for active volcanic zone]
                            4  Carpathians / Vrancea
                            5  other
-  xvf          : float   cross-valley factor (m); 150 = no-valley amplification
+  xvf          : float   distance to the volcanic front (km), used by the ESHM20
+                           BC Hydro GMMs (subduction, Vrancea) to taper the
+                           back-arc term; 150 = fore-arc / far, no back-arc term.
+                           Must be passed into the OpenQuake Site (else OQ uses 0).
 
 Public API:
   get_site_params(lat, lon)  ->  SiteParams
@@ -52,7 +55,7 @@ class SiteParams:
     z1pt0       : float = 31.07   # m  — ESHM20 reference rock
     z2pt5       : float = 0.57    # km — ESHM20 reference rock
     region      : int   = 0
-    xvf         : float = 150.0   # cross-valley factor (m); 150 = no-valley effect
+    xvf         : float = 150.0   # km to volcanic front (BC Hydro back-arc taper); 150 = no back-arc term
 
 
 # Per-region in-process caches.

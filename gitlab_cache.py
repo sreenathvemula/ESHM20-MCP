@@ -102,6 +102,35 @@ def _raw_url_project(project_id, file_path, ref=_ESHM20_DEFAULT_REF):
             f"/repository/files/{file_encoded}/raw?ref={ref}")
 
 
+# Numeric project id -> namespace/path, for building the LFS-resolving /-/raw/ URL
+PROJECT_PATHS: dict = {
+    str(ESHM20_PROJ):       "efehr/eshm20",
+    str(ESRM20_VULN_PROJ):  "efehr/esrm20_vulnerability",
+    str(ESRM20_EXPO_PROJ):  "efehr/esrm20_exposure",
+    str(ESRM20_RISK_PROJ):  "efehr/esrm20",
+}
+
+
+def _resolve_lfs_if_pointer(data, project_id, file_path, ref):
+    """The API /repository/files/raw endpoint returns the Git-LFS *pointer*
+    (~134 bytes) for LFS-tracked files, not the content. Detect that and
+    re-fetch the real bytes from the LFS-resolving /-/raw/ web endpoint."""
+    if not (data or b"")[:40].startswith(b"version https://git-lfs"):
+        return data
+    path = PROJECT_PATHS.get(str(project_id))
+    if not path:
+        logger.warning(f"LFS pointer for {file_path} (proj {project_id}); no path mapping to resolve")
+        return data
+    web = f"{GITLAB_BASE}/{path}/-/raw/{ref}/{urllib.parse.quote(file_path)}"
+    try:
+        real, _ = _http_get(web, timeout=300)
+        logger.info(f"Resolved Git-LFS: {file_path} ({len(real) // 1024} KB) via /-/raw/")
+        return real
+    except Exception as e:
+        logger.warning(f"LFS resolve failed for {file_path}: {e}")
+        return data
+
+
 def _tree_url(dir_path, ref=_ESHM20_DEFAULT_REF, page=1, project_id=None):
     """Build paginated GitLab tree URL for ESHM20_PROJ or an arbitrary project."""
     proj = project_id if project_id is not None else ESHM20_PROJ
@@ -241,6 +270,7 @@ def fetch_file(file_path, ref=_ESHM20_DEFAULT_REF):
     for candidate_ref in refs_to_try:
         try:
             data, _ = _http_get(_raw_url(file_path, candidate_ref))
+            data = _resolve_lfs_if_pointer(data, ESHM20_PROJ, file_path, candidate_ref)
             text = _safe_decode(data, file_path)
             if text is None:
                 return None
@@ -312,6 +342,7 @@ def fetch_file_from_project(project_id, file_path, ref=_ESHM20_DEFAULT_REF,
         url = _raw_url_project(project_id, file_path, candidate_ref)
         try:
             data, _ = _http_get(url)
+            data = _resolve_lfs_if_pointer(data, project_id, file_path, candidate_ref)
             text = _safe_decode(data, f"proj {project_id} / {file_path}")
             if text is None:
                 continue
